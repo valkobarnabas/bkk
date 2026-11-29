@@ -20,8 +20,8 @@
  *   --landscape        like --letter, but on a landscape sheet
  *   --plain-transfers  (default) list every transfer route once: no "+", no walking distances,
  *                      and no walking row in the key
- *   --text-signs       no headboard (LED) signs: destinations are plain text on the bands,
- *                      and where trips end a note says "(Trips towards X terminate here)"
+ *   --text-signs       no headboard (LED) signs on the bands: destinations are plain text
+ *                      (where trips end, a "(Trips to X end here)" note is always used)
  *   --no-stop-numbers  leave the stop numbers off the diagram (the current stop keeps its own)
  *   --bw               black-and-white design for B/W printing: solid black routes, near transfers
  *                      as white dashed boxes, white-on-black signs, darker greys, no colour at all

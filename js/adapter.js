@@ -272,8 +272,19 @@
 
     const FULL_DAY = { Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday", Fri: "Friday", Sat: "Saturday", Sun: "Sunday" };
     const SYMBOLS = ["*", "\u00a7"];
-    /** Routes that get one weekday and one weekend block, with asterisks on the odd trips. */
-    const NEAR_DAY_ROUTES = new Set(["80", "D", "G", "J"]);
+    /**
+     * Routes whose day blocks differ by only a few trips: one block per group of days, with
+     * asterisks on the odd trips. 80, D, G, J: weekday and weekend blocks; 81, 82: one daily block.
+     */
+    const WD = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+    const NEAR_DAY_ROUTES = new Map([
+      ["80", [WD, ["Sat", "Sun"]]],
+      ["D", [WD, ["Sat", "Sun"]]],
+      ["G", [WD, ["Sat", "Sun"]]],
+      ["J", [WD, ["Sat", "Sun"]]],
+      ["81", [WEEK]],
+      ["82", [WEEK]],
+    ]);
 
     /**
      * Blocks for days whose timetables are nearly the same (Monday\u2013Thursday and Friday, or
@@ -320,6 +331,8 @@
           const text =
             ds.length === 1
               ? `${FULL_DAY[ds[0]]}${night ? " nights" : "s"}`
+              : ds.length === 2
+              ? `${FULL_DAY[ds[0]]}${night ? "" : "s"} and ${FULL_DAY[ds[1]]}${night ? " nights" : "s"}`
               : `${FULL_DAY[ds[0]]}\u2013${FULL_DAY[ds[ds.length - 1]]}${night ? " nights" : ""}`;
           notes.push(`${SYMBOLS[idx]} Runs on ${text} only.`);
         });
@@ -377,16 +390,10 @@
         out.push(merged);
       });
       // routes whose weekday (Mon\u2013Thu/Fri) and weekend (Sat/Sun) blocks differ by a few late trips
-      return out.map((h) =>
-        NEAR_DAY_ROUTES.has(String(h.routeShortName).toUpperCase())
-          ? Object.assign({}, h, {
-              columns: collapseNearDays(h.columns || [], [
-                ["Mon", "Tue", "Wed", "Thu", "Fri"],
-                ["Sat", "Sun"],
-              ]),
-            })
-          : h
-      );
+      return out.map((h) => {
+        const groups = NEAR_DAY_ROUTES.get(String(h.routeShortName).toUpperCase());
+        return groups ? Object.assign({}, h, { columns: collapseNearDays(h.columns || [], groups) }) : h;
+      });
     }
 
     function blockLabel(col, deps) {

@@ -33,6 +33,7 @@
   const YELLOW = "#ffd200";
   const WHITE = "#ffffff";
   const BLACK = "#000000";
+  const BW_TILE = "#4a4a4a"; // header route tiles in black-and-white mode
 
   // Black-and-white mode is a design of its own, not the colours turned grey: routes are told
   // apart by their letters, "at the stop" is solid black and "near" is white with a dashed
@@ -273,6 +274,7 @@
     const lines = [[]];
     let x = x0;
     const cur = () => lines[lines.length - 1];
+    let nearX = -1; // where the first nearby route sits: nearby routes that wrap line up under it
     const wrap = () => {
       lines.push([]);
       x = x0;
@@ -290,8 +292,12 @@
         const last = ri === g.routes.length - 1;
         const need = bw + (last && g.walk ? 11.2 + sw(`${g.walk} ft`, "F-Reg", 6.6) + 3 : 0);
         const gap = r.gap && x > x0 ? 5 : 0; // plain mode: space between at-stop and nearby routes
-        if (x > x0 && x + gap + need > xmax) wrap();
-        else x += gap;
+        if (x > x0 && x + gap + need > xmax) {
+          wrap();
+          // nearby routes fold under their fellow nearby routes, not under the ones at the stop
+          if (r.near && nearX > x0 && nearX + need <= xmax) x = nearX;
+        } else x += gap;
+        if (r.near && nearX < 0) nearX = x;
         cur().push({ t: "badge", x, r });
         x += bw;
       });
@@ -429,7 +435,7 @@
     L.yOff = yOff;
     L.termLines = [];
     if (it.endNote) {
-      // "(Trips towards X terminate here)" in place of the headboard sign
+      // "(Trips to X end here)" in place of the headboard sign
       L.termLines = wrapSegs(it.endNote, 7, xmax - nx);
       const first = Math.max(bottom, 9 + NAME_PITCH * (nameLines - 1)) + 6.5;
       L.termY = first + 3.8;
@@ -513,7 +519,7 @@
   function drawHeader(d, cfg, W, HB, RC) {
     const hl = headerLayout(cfg, W);
     for (const tl of hl.tiles) {
-      d.rect(tl.x, HB + (tl.h === 27 ? 31 - tl.y : 0), tl.w, tl.h, { fill: tl.t.color, r: tl.r });
+      d.rect(tl.x, HB + (tl.h === 27 ? 31 - tl.y : 0), tl.w, tl.h, { fill: BWM ? BW_TILE : tl.t.color, r: tl.r });
       const by = HB + (tl.h === 27 ? 31 - tl.y : 0);
       d.text(tl.x + tl.w / 2, by + tl.h / 2 - tl.fs * 0.35, tl.t.label, "F-Bold", tl.fs, tl.t.textColor || WHITE, {
         anchor: "middle",
@@ -866,11 +872,12 @@
   }
 
   /**
-   * Option "textSigns": no headboard (LED) signs. Destinations are written on the bands,
-   * and where trips end the stop gets a note: "(Trips towards Segoe terminate here)"
-   * with the destination in bold.
+   * Where trips end, the stop gets a note instead of a headboard sign:
+   * "(Trips to Junction end here)", with the destination in bold. Always on.
+   * Option "textSigns" additionally writes the destinations on the bands as text.
    */
-  function withTextSigns(cfg) {
+  function withEndNotes(cfg) {
+    if (cfg.endNotes) return cfg;
     const nice = (s) =>
       String(s)
         .toLowerCase()
@@ -878,15 +885,19 @@
     const items = cfg.items.map((it) => {
       if (!it.chips || !it.chips.length) return it;
       const names = it.chipTitles && it.chipTitles.length === it.chips.length ? it.chipTitles : it.chips.map(nice);
-      const segs = [{ t: "(Trips towards " }];
+      const segs = [{ t: "(Trips to " }];
       names.forEach((n, i) => {
         if (i > 0) segs.push({ t: i === names.length - 1 ? " and " : ", " });
         segs.push({ t: n, b: true });
       });
-      segs.push({ t: " terminate here)" });
+      segs.push({ t: " end here)" });
       return { ...it, chips: [], endNote: segs };
     });
-    return { ...cfg, items, textSigns: true };
+    return { ...cfg, items, endNotes: true };
+  }
+
+  function withTextSigns(cfg) {
+    return { ...cfg, textSigns: true };
   }
 
   /** Word-wraps italic text that has bold parts: `segs` is [{t, b}]; returns lines of {t, b} words. */
@@ -945,9 +956,28 @@
     return { ...cfg, noIds: true, items: cfg.items.map((it) => ({ ...it, noId: true })) };
   }
 
+  /** Route names in poster order: letters first (A, A2, B, D...), then numbers (2, 38, 80...). */
+  function cmpRoute(a, b) {
+    const parts = (c) => {
+      const raw = String(c || "");
+      let m = raw.match(/^([A-Za-z]+)(\d*)$/);
+      if (m) return { kind: 0, base: m[1].toUpperCase(), v: m[2] === "" ? 0 : Number(m[2]) };
+      m = raw.match(/^(\d+)([A-Za-z]*)$/);
+      if (m) return { kind: 1, base: Number(m[1]), v: m[2].toUpperCase() };
+      return { kind: 2, base: raw.toUpperCase(), v: 0 };
+    };
+    const pa = parts(a);
+    const pb = parts(b);
+    if (pa.kind !== pb.kind) return pa.kind - pb.kind;
+    if (pa.base !== pb.base) return pa.kind === 1 ? pa.base - pb.base : String(pa.base).localeCompare(String(pb.base), "en");
+    if (pa.v !== pb.v) return typeof pa.v === "number" ? pa.v - pb.v : String(pa.v).localeCompare(String(pb.v), "en");
+    return String(a).localeCompare(String(b), "en");
+  }
+
   function withOptions(cfg, opts) {
     if (opts.bw && !cfg.bw) cfg = withBw(cfg);
     if (opts.noIds && !cfg.noIds) cfg = withNoIds(cfg);
+    cfg = withEndNotes(cfg);
     if (opts.textSigns && !cfg.textSigns) cfg = withTextSigns(cfg);
     if (!opts.plainTransfers || cfg.plainTransfers) return cfg;
     const items = cfg.items.map((it) => {
@@ -960,8 +990,8 @@
         for (const r of g.routes) if (!seen.has(r.n)) (seen.add(r.n), routes.push(here.has(r.n) ? r : { ...r, near: true }));
       }
       // routes at the stop first, then the outlined nearby ones with a little space before them
-      const atStop = routes.filter((r) => !r.near);
-      const nearby = routes.filter((r) => r.near);
+      const atStop = routes.filter((r) => !r.near).sort((a, b) => cmpRoute(a.n, b.n));
+      const nearby = routes.filter((r) => r.near).sort((a, b) => cmpRoute(a.n, b.n));
       if (atStop.length && nearby.length) nearby[0] = { ...nearby[0], gap: true };
       routes.length = 0;
       routes.push(...atStop, ...nearby);
