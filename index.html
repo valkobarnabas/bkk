@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Stop poster generator: BKK-style Metro Transit posters</title>
+  <title>Metro Transit Stop Posters</title>
   <link rel="icon" type="image/png" href="data/metrologo-mark.png" />
   <link rel="apple-touch-icon" href="data/metrologo-mark.png" />
   <link rel="stylesheet" href="styles.css" />
@@ -17,8 +17,8 @@
   <main class="box">
     <h1>Stop poster generator</h1>
     <p class="lead">
-      Budapest-style (BKK) stop posters for any Madison Metro stop: a line diagram with ride times,
-      transfers and a departure table. Routes that serve the same stops from here can share one poster.
+      Create bus stop posters for any Madison Metro Transit bus route. These posters are inspired by those on the Budapest BKK transit system. They contain a line diagram with ride times,
+      transfers and a departure table. There are a number of options to customize the posters, including the ability to merge routes that share stops.
     </p>
 
     <label class="field">
@@ -37,6 +37,7 @@
         <label class="check"><input type="checkbox" id="letter" checked /> Fit on one US Letter page (shrinks big posters)</label>
         <label class="check"><input type="checkbox" id="plain" checked /> Plain transfers: list every transfer route, no "+" or walking distances</label>
         <label class="check"><input type="checkbox" id="noids" /> No stop numbers on the diagram (the current stop keeps its number)</label>
+        <label class="check"><input type="checkbox" id="bandroutes" /> Route squares in every band, even when the poster has only one route</label>
         <label class="check"><input type="checkbox" id="textsigns" /> No headboard signs: destinations as text on the bands</label>
         <label class="check"><input type="checkbox" id="bw" /> Black and white: a high-contrast design for black-and-white printing</label>
       </div>

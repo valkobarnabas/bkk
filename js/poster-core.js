@@ -270,7 +270,25 @@
     return w;
   }
 
+  /**
+   * Lines of transfer badges. Nearby routes (plain mode) that do not fit on the first line:
+   *  1. fold under the first nearby route, when the whole block then takes two lines at most;
+   *  2. or, when that is all it takes, run a little past the column's right edge (there is
+   *     free space between the diagram's columns and the table);
+   *  3. otherwise start under the routes at the stop (the full width), as the lines wrap.
+   */
+  const XFER_OVER = 8;
   function layoutTransfers(groups, x0, xmax) {
+    const hasNear = groups.some((g) => g.routes.some((r) => r.near));
+    if (!hasNear) return layoutTransfersWith(groups, x0, xmax, false);
+    let res = layoutTransfersWith(groups, x0, xmax, true);
+    if (res.lines.length <= 2) return res;
+    const over = layoutTransfersWith(groups, x0, xmax + XFER_OVER, true);
+    if (over.lines.length <= 2) return over;
+    return layoutTransfersWith(groups, x0, xmax, false);
+  }
+
+  function layoutTransfersWith(groups, x0, xmax, foldNear) {
     const lines = [[]];
     let x = x0;
     const cur = () => lines[lines.length - 1];
@@ -295,7 +313,7 @@
         if (x > x0 && x + gap + need > xmax) {
           wrap();
           // nearby routes fold under their fellow nearby routes, not under the ones at the stop
-          if (r.near && nearX > x0 && nearX + need <= xmax) x = nearX;
+          if (foldNear && r.near && nearX > x0 && nearX + need <= xmax) x = nearX;
         } else x += gap;
         if (r.near && nearX < 0) nearX = x;
         cur().push({ t: "badge", x, r });
@@ -625,7 +643,10 @@
     }
     g += "</g>";
     d.raw(g);
-    d.text(x + qs / 2, HB - 10, "LIVE DEPARTURES", "F-Bold", 4.8, INK, { anchor: "middle" });
+    const cap = "VIEW LIVE DEPARTURES";
+    let cfs = 4.8;
+    while (sw(cap, "F-Bold", cfs) > qs + 4 && cfs > 3.6) cfs -= 0.1; // stays within the code's width
+    d.text(x + qs / 2, HB - 10, cap, "F-Bold", cfs, INK, { anchor: "middle" });
   }
 
   // ------------------------------------------------------------ time tables
@@ -882,7 +903,9 @@
       String(s)
         .toLowerCase()
         .replace(/(^|[\s/-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
-    const items = cfg.items.map((it) => {
+    const items = cfg.items.map((it0) => {
+      // the "or ..." terminus is just listed under the stop; when each one is used is not spelled out
+      const it = it0.alsoWhen ? { ...it0, alsoWhen: null } : it0;
       if (!it.chips || !it.chips.length) return it;
       const names = it.chipTitles && it.chipTitles.length === it.chips.length ? it.chipTitles : it.chips.map(nice);
       const segs = [{ t: "(Trips to " }];
@@ -978,6 +1001,7 @@
     if (opts.bw && !cfg.bw) cfg = withBw(cfg);
     if (opts.noIds && !cfg.noIds) cfg = withNoIds(cfg);
     cfg = withEndNotes(cfg);
+    if (opts.bandRoutes && !cfg.bandRoutes) cfg = { ...cfg, bandRoutes: true };
     if (opts.textSigns && !cfg.textSigns) cfg = withTextSigns(cfg);
     if (!opts.plainTransfers || cfg.plainTransfers) return cfg;
     const items = cfg.items.map((it) => {
@@ -1062,7 +1086,7 @@
       if (!dest.blocks.length) continue;
       const lab = dest.direction ? `${dest.direction} towards` : "Towards";
       let tiles = 0;
-      if (cfg.routes.length > 1) {
+      if (cfg.routes.length > 1 || cfg.bandRoutes) {
         for (const rn of dest.tiles && dest.tiles.length ? dest.tiles : dest.routes) {
           const tile = cfg.routes.find((t) => t.label === rn) || cfg.routes.find((t) => t.route === rn);
           tiles += badgeW(tile ? tile.label : rn, 7.8) + 1.8;
@@ -1444,7 +1468,7 @@
     // light tint of the route color, "towards" label, amber destination sign
     d.rect(x, y - BAND_H, w, BAND_H, BWM ? { fill: "#ececec", stroke: BLACK, sw: 0.9, r: 3 } : { fill: tint(dest.color, 0.16), r: 3 });
     let bx = x + 10;
-    if (cfg.routes.length > 1) {
+    if (cfg.routes.length > 1 || cfg.bandRoutes) {
       for (const rn of dest.tiles && dest.tiles.length ? dest.tiles : dest.routes) {
         // the square carries the trips' own code (R1, R, D2), not just the route letter
         const tile = cfg.routes.find((t) => t.label === rn) || cfg.routes.find((t) => t.route === rn);

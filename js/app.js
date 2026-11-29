@@ -11,7 +11,7 @@
 
   const $ = (id) => document.getElementById(id);
   const qEl = $("q"), resultsEl = $("results"), pickedEl = $("picked"), routesEl = $("routes");
-  const noSchoolEl = $("noschool"), mergeEl = $("merge"), letterEl = $("letter"), plainEl = $("plain"), textEl = $("textsigns"), bwEl = $("bw"), noIdsEl = $("noids"), goEl = $("go"), errEl = $("err"), outEl = $("out");
+  const noSchoolEl = $("noschool"), mergeEl = $("merge"), letterEl = $("letter"), plainEl = $("plain"), textEl = $("textsigns"), bwEl = $("bw"), noIdsEl = $("noids"), bandEl = $("bandroutes"), goEl = $("go"), errEl = $("err"), outEl = $("out");
 
   let pack = null, ctx = null, selected = null, logo = null;
   let posterCount = 0;
@@ -174,6 +174,7 @@
   const textOpt = () => textEl.checked;
   const bwOpt = () => bwEl.checked;
   const noIdsOpt = () => noIdsEl.checked;
+  const bandOpt = () => bandEl.checked;
 
   function addCard(cfg, firstRes) {
     const base = `${slug(cfg.routes.map((r) => r.label).join("-"))}-${cfg.stopId}`;
@@ -215,7 +216,7 @@
           : `Rotate to landscape (${there}% instead of ${here}%)`;
       }
     };
-    const render = (extra) => Poster.render(cfg, Object.assign({ logo, fit: fitOpt(), orientation, plainTransfers: plainOpt(), textSigns: textOpt(), bw: bwOpt(), noIds: noIdsOpt() }, extra || {}));
+    const render = (extra) => Poster.render(cfg, Object.assign({ logo, fit: fitOpt(), orientation, plainTransfers: plainOpt(), textSigns: textOpt(), bw: bwOpt(), noIds: noIdsOpt(), bandRoutes: bandOpt() }, extra || {}));
     paint(firstRes);
     // a rotated poster keeps its choice, and always offers the way back
     const showRotateBack = (res) => {
@@ -275,7 +276,7 @@
     let made = 0;
     for (const cfg of posters) {
       try {
-        addCard(cfg, Poster.render(cfg, { logo, fit: fitOpt(), plainTransfers: plainOpt(), textSigns: textOpt(), bw: bwOpt(), noIds: noIdsOpt() }));
+        addCard(cfg, Poster.render(cfg, { logo, fit: fitOpt(), plainTransfers: plainOpt(), textSigns: textOpt(), bw: bwOpt(), noIds: noIdsOpt(), bandRoutes: bandOpt() }));
         made++;
       } catch (err) {
         showErr(`${cfg.routes.map((r) => r.label).join(" + ")}: ${err.message || err}`);
@@ -293,6 +294,7 @@
     if (!plainEl.checked) p.set("plain", "0");
     if (textEl.checked) p.set("text", "1");
     if (noIdsEl.checked) p.set("noids", "1");
+    if (bandEl.checked) p.set("bandroutes", "1");
     if (bwEl.checked) p.set("bw", "1");
     history.replaceState(null, "", "?" + p.toString());
   }
@@ -310,6 +312,7 @@
     if (params.get("plain") === "0") plainEl.checked = false;
     if (params.get("text") === "1") textEl.checked = true;
     if (params.get("noids") === "1") noIdsEl.checked = true;
+    if (params.get("bandroutes") === "1") bandEl.checked = true;
     if (params.get("bw") === "1") bwEl.checked = true;
     showPicked(stop);
     const route = params.get("route");
@@ -332,6 +335,11 @@
       if (f) {
         const d = (s) => `${s.slice(0, 4)}.${s.slice(4, 6)}.${s.slice(6, 8)}`;
         $("foot-data").textContent = `Schedules from Madison Metro\u2019s public GTFS, valid ${d(f.feed_start_date)} \u2013 ${d(f.feed_end_date)}.`;
+      }
+      // the placeholder example is a different stop (picked at random from all of them) every visit
+      if (pack.stops && pack.stops.length) {
+        const ex = pack.stops[Math.floor(Math.random() * pack.stops.length)];
+        qEl.placeholder = `${ex.code} or ${ex.name}`;
       }
       qEl.disabled = false;
       showErr("");
