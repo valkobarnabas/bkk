@@ -874,7 +874,7 @@
 
   // ------------------------------------------------------------ planning
   function pageSize(dcols, tcols, H) {
-    return { W: M + dcols * COL_PITCH + tcols * TCOL_PITCH - 16 + 8 + M, H };
+    return { W: M + dcols * COL_PITCH + tcols * TCOL_PITCH - 16 + M, H };
   }
 
   function stopBar(cfg) {
@@ -1037,7 +1037,7 @@
   const FIT_LIMITS = { colMin: 168, colMax: 260, rwMin: 200, rwMax: 340 };
   /** Column widths that fill a page `Wb` wide with nc diagram and tc table columns. */
   function fitGeo(Wb, nc, tc, lim) {
-    const sum = Wb - 2 * M + 24 - 16 * (nc + tc); // nc * colW + tc * rw
+    const sum = Wb - 2 * M + 16 - 16 * (nc + tc); // nc * colW + tc * rw
     const f = sum / (nc * COL_W0 + tc * RW0);
     let colW = COL_W0 * f;
     let rw = RW0 * f;
@@ -1167,7 +1167,7 @@
             for (const tc of tChoices) {
               const geo = fitGeo(Wb, nc, tc, lim);
               if (!geo) continue;
-              const W = Math.min(Wb, M + nc * (geo.colW + 16) + tc * (geo.rw + 16) - 16 + 8 + M);
+              const W = Math.min(Wb, M + nc * (geo.colW + 16) + tc * (geo.rw + 16) - 16 + M);
               const got = attempt({ nc, tc, H, W, geo, land, area: W * H, scale: Math.min(1, PW / W, PH / H) }, tier);
               if (!got) continue;
               got.q = Math.min(geo.colW / COL_W0, geo.rw / RW0);
@@ -1219,7 +1219,7 @@
       for (const nc of dChoices)
         for (const tc of tChoices)
           for (const H of heights) {
-            const W = M + nc * ((geo ? geo.colW : COL_W0) + 16) + tc * ((geo ? geo.rw : RW0) + 16) - 16 + 8 + M;
+            const W = M + nc * ((geo ? geo.colW : COL_W0) + 16) + tc * ((geo ? geo.rw : RW0) + 16) - 16 + M;
             // Very tall, narrow pages are penalised so a wider page wins once the
             // aspect ratio gets silly (e.g. 8.5 x 24 in vs 12.8 x 14 in).
             const cost = W * H * (1 + Math.max(0, H / W - 1.7) * 0.6);
@@ -1682,6 +1682,7 @@
     while (Math.max(...dLines.map((l) => sw(l, "F-Reg", dfs))) > RWd && dfs > 4.8) dfs = Math.round((dfs - 0.1) * 10) / 10;
     dLines.forEach((ln, k) => d.text(RX0, FB + 12 - k * (dfs + 2), ln, "F-Reg", dfs, "#333333"));
 
+    // the data source, small and vertical, flowing into the right margin
     const x = W - 13;
     const y = d.Y(FB + 4);
     d.raw(
