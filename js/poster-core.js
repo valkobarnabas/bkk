@@ -1057,7 +1057,6 @@
   function legendMinWidth(cfg) {
     const R = 8.4;
     let w = 10 + sw("Key:", "F-Bold", 9.5) + 8 + 36 + 8 + 36 + 10;
-    if (cfg.dests.some((x) => x.blocks.some((b) => b.times.some((t) => t[2])))) w += 8 + 40 + 6 + sw("see note", "F-Reg", 7.6);
     const rows = [10 + 52 + sw("Minutes of ride time from this stop", "F-Reg", R) + 10];
     if (cfg.plainTransfers) {
       rows.push(10 + 52 + sw("Transfer to routes at or", "F-Reg", R) + 4 + sw("near", "F-Reg", R) + 6 + 4 + sw("the listed stop", "F-Reg", R) + 10);
@@ -1246,6 +1245,7 @@
 
   // ------------------------------------------------------------ drawing
   function drawDiagram(d, cfg, P, RC, BAR) {
+    if (BWM) RC = BW_TILE; // black and white: the route line is the same dark grey as the header tiles
     const items = cfg.items;
     const { Ls, bar, HB, barTop } = P;
     P.cols.forEach((col, c) => {
@@ -1565,15 +1565,6 @@
     let px = kx + kw + 8;
     d.rect(px, ly - kh / 2, kw, kh, { fill: PM_FILL, stroke: INK, sw: 1 });
     d.text(px + kw / 2, ly - 3.6, "PM", "F-Bold", 10.5, INK, { anchor: "middle" });
-    const anyStar = cfg.dests.some((x) => x.blocks.some((b) => b.times.some((t) => t[2])));
-    if (anyStar) {
-      const rx = px + kw + 8;
-      d.rect(rx, ly - kh / 2, 40, kh, { fill: WHITE, stroke: INK, sw: 1 });
-      d.text(rx + 20, ly - 3.6, "6:05", "F-Med", 10.5, INK, { anchor: "middle" });
-      const w1 = sw("6:05", "F-Med", 10.5);
-      d.line(rx + 20 - w1 / 2, ly - 6.1, rx + 20 + w1 / 2, ly - 6.1, { stroke: INK, sw: 1.1 });
-      d.text(rx + 46, ly - 3, "see note", "F-Reg", 7.6, INK);
-    }
     const ly3 = ly - 22;
     d.text(lx + 1, ly3 - 3.8, "15\u2019", "F-Semi", 11, INK);
     d.text(lx + 52, ly3 - 3.0, "Minutes of ride time from this stop", "F-Reg", 8.4, INK);
