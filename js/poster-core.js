@@ -962,7 +962,7 @@
    */
   /** Option "bw": every route colour becomes black (white lettering); see setPalette. */
   function withBw(cfg) {
-    const black = (r) => ({ ...r, c: BLACK, t: WHITE });
+    const black = (r) => ({ ...r, c: BW_TILE, t: WHITE }); // at-stop transfer squares: the header tiles' dark grey
     return {
       ...cfg,
       bw: true,
@@ -1401,7 +1401,7 @@
         // route tile(s) for stops only a partner route serves (the D on a 75/D poster)
         if (L.tags) {
           let tx = ox + L.nx;
-          for (const tg of L.tags) tx = badge(d, tx, ly + L.fs * 0.3, { n: tg.n, c: BWM ? BLACK : tg.c }, 10.5, 7.6);
+          for (const tg of L.tags) tx = badge(d, tx, ly + L.fs * 0.3, { n: tg.n, c: BWM ? BW_TILE : tg.c }, 10.5, 7.6);
         }
         if (boxed) {
           const wMax = Math.max(...L.lines.map((ln) => sw(ln, L.font, L.fs)));
@@ -1472,7 +1472,7 @@
       for (const rn of dest.tiles && dest.tiles.length ? dest.tiles : dest.routes) {
         // the square carries the trips' own code (R1, R, D2), not just the route letter
         const tile = cfg.routes.find((t) => t.label === rn) || cfg.routes.find((t) => t.route === rn);
-        bx = badge(d, bx, y - BAND_H / 2, { n: tile ? tile.label : rn, c: tile ? tile.color : dest.color }, 11, 7.8);
+        bx = badge(d, bx, y - BAND_H / 2, { n: tile ? tile.label : rn, c: BWM ? BW_TILE : tile ? tile.color : dest.color }, 11, 7.8);
       }
       bx += 3;
     }
@@ -1571,8 +1571,8 @@
     const ly4 = ly3 - 22;
     let bx = lx;
     for (const r of [
-      { n: "A", c: BWM ? BLACK : "#EE3325" },
-      { n: "B", c: BWM ? BLACK : "#80BC00" },
+      { n: "A", c: BWM ? BW_TILE : "#EE3325" },
+      { n: "B", c: BWM ? BW_TILE : "#80BC00" },
       // plain mode: F stands for a near transfer (dashed outline), set apart from A and B
       ...(cfg.plainTransfers ? [{ n: "F", c: BWM ? BLACK : NAVY, near: true, gap: true }] : [{ n: "F", c: BWM ? BLACK : NAVY }]),
     ]) {
