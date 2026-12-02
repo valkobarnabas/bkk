@@ -20,6 +20,7 @@
  *   --landscape        like --letter, but on a landscape sheet
  *   --plain-transfers  (default) list every transfer route once: no "+", no walking distances,
  *                      and no walking row in the key
+ *   --stretch-lines    spread the stops down the whole page (a one-column poster by at most 2x)
  *   --valid-from-only  the validity line says "Valid from [date]." with no end date
  *   --band-routes      route squares left of "Eastbound towards" in every band, even for a one-route poster
  *   --no-stop-numbers  leave the stop numbers off the diagram (the current stop keeps its own)
@@ -59,6 +60,7 @@ function parseArgs(argv) {
     else if (k === "--no-plain-transfers") a.plainTransfers = false;
     else if (k === "--plain-transfers") a.plainTransfers = true;
     else if (k === "--valid-from-only") a.validFromOnly = true;
+    else if (k === "--stretch-lines") a.stretchLines = true;
     else if (k === "--no-stop-numbers") a.noIds = true;
     else if (k === "--band-routes") a.bandRoutes = true;
     else if (k === "--bw") a.bw = true;
@@ -146,7 +148,7 @@ function main() {
   if (formats.has("pdf") && !browser) console.error("No Edge/Chrome found for PDF output (set BKK_BROWSER). Writing HTML instead.");
 
   posters.forEach((cfg, i) => {
-    const res = Poster.render(cfg, { logo, fontCss, cols: args.cols, height: args.height, fit: args.fit, orientation: args.orientation, plainTransfers: args.plainTransfers, validFromOnly: args.validFromOnly, bw: args.bw, noIds: args.noIds, bandRoutes: args.bandRoutes });
+    const res = Poster.render(cfg, { logo, fontCss, cols: args.cols, height: args.height, fit: args.fit, orientation: args.orientation, plainTransfers: args.plainTransfers, validFromOnly: args.validFromOnly, stretchLines: args.stretchLines, bw: args.bw, noIds: args.noIds, bandRoutes: args.bandRoutes });
     const base = path.join(
       args.out,
       `${slug(cfg.routes.map((r) => r.label).join("-"))}-${cfg.stopId}${posters.length > 1 ? "-" + (i + 1) : ""}`

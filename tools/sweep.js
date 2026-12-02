@@ -26,10 +26,10 @@ const modes = [
   { name: "letter", opts: { fit: "letter" } },
   { name: "letter+plain", opts: { fit: "letter", plainTransfers: true } },
   { name: "landscape", opts: { fit: "letter", orientation: "landscape" } },
-  { name: "letter+text+plain", opts: { fit: "letter", textSigns: true, plainTransfers: true } },
   { name: "letter+bw", opts: { fit: "letter", bw: true } },
   { name: "letter+nonumbers", opts: { fit: "letter", noIds: true } },
-  { name: "letter+bandroutes+text", opts: { fit: "letter", bandRoutes: true, textSigns: true } },
+  { name: "letter+bandroutes+validfrom", opts: { fit: "letter", bandRoutes: true, validFromOnly: true } },
+  { name: "letter+stretch", opts: { fit: "letter", stretchLines: true } },
 ];
 const stat = modes.map(() => ({ n: 0, errors: 0, cutOff: new Map(), scales: {} }));
 const t0 = Date.now();

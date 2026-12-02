@@ -270,24 +270,41 @@
   }
 
   /**
-   * Lines of transfer badges. Nearby routes (plain mode) that do not fit on the first line:
+   * Lines of transfer badges. A badge may end a little past the column's nominal right edge
+   * (the gutter between a diagram column and what is next to it is empty there); a lone badge
+   * that would be left on a line of its own gets a bit more room. Nearby routes (plain mode) that
+   * still do not fit on the first line:
    *  1. fold under the first nearby route, when the whole block then takes two lines at most;
-   *  2. or, when that is all it takes, run a little past the column's right edge (there is
-   *     free space between the diagram's columns and the table);
+   *  2. or, when that is all it takes, run a bit further past the column's right edge;
    *  3. otherwise start under the routes at the stop (the full width), as the lines wrap.
    */
-  const XFER_OVER = 8;
+  const XFER_SLACK = 8; // past xmax, for any badge
+  const XFER_ORPHAN = 14; // ... for a badge that would otherwise sit alone on a new line (with the badges packed a little closer)
   function layoutTransfers(groups, x0, xmax) {
+    const run = (fold, slack, tight) => layoutTransfersWith(groups, x0, xmax + slack, fold, tight);
+    const lone = (r) => {
+      const last = r.lines[r.lines.length - 1];
+      return r.lines.length > 1 && last.filter((it) => it.t === "badge").length === 1;
+    };
+    const pick = (fold) => {
+      const r = run(fold, XFER_SLACK);
+      if (!lone(r)) return r;
+      for (const [slack, tight] of [[10, false], [XFER_ORPHAN, true]]) {
+        const r2 = run(fold, slack, tight);
+        if (r2.lines.length < r.lines.length) return r2;
+      }
+      return r;
+    };
     const hasNear = groups.some((g) => g.routes.some((r) => r.near));
-    if (!hasNear) return layoutTransfersWith(groups, x0, xmax, false);
-    let res = layoutTransfersWith(groups, x0, xmax, true);
+    if (!hasNear) return pick(false);
+    const res = pick(true);
     if (res.lines.length <= 2) return res;
-    const over = layoutTransfersWith(groups, x0, xmax + XFER_OVER, true);
+    const over = run(true, 10);
     if (over.lines.length <= 2) return over;
-    return layoutTransfersWith(groups, x0, xmax, false);
+    return pick(false);
   }
 
-  function layoutTransfersWith(groups, x0, xmax, foldNear) {
+  function layoutTransfersWith(groups, x0, xmax, foldNear, tight) {
     const lines = [[]];
     let x = x0;
     const cur = () => lines[lines.length - 1];
@@ -305,10 +322,11 @@
         x += plus;
       }
       g.routes.forEach((r, ri) => {
-        const bw = badgeW(r.n) + 1.8 + (r.near ? 1.2 : 0);
+        const bw = badgeW(r.n) + (tight ? 1.2 : 1.8) + (r.near ? (tight ? 0.8 : 1.2) : 0);
         const last = ri === g.routes.length - 1;
-        const need = bw + (last && g.walk ? 11.2 + sw(`${g.walk} ft`, "F-Reg", 6.6) + 3 : 0);
-        const gap = r.gap && x > x0 ? 5 : 0; // plain mode: space between at-stop and nearby routes
+        // what has to fit is the badge itself (the little space after it is not needed at the line's end)
+        const need = badgeW(r.n) + (last && g.walk ? 1.8 + 11.2 + sw(`${g.walk} ft`, "F-Reg", 6.6) + 3 : 0);
+        const gap = r.gap && x > x0 ? (tight ? 3.5 : 5) : 0; // plain mode: space between at-stop and nearby routes
         if (x > x0 && x + gap + need > xmax) {
           wrap();
           // nearby routes fold under their fellow nearby routes, not under the ones at the stop
@@ -323,7 +341,7 @@
         x += 11.2 + sw(`${g.walk} ft`, "F-Reg", 6.6) + 3;
       }
     });
-    return { lines, endX: x };
+    return { lines, endX: x, tight: !!tight };
   }
 
   function drawTransferLine(d, items, y) {
@@ -852,19 +870,29 @@
     });
   }
 
-  function placeRows(items, Ls, col, c, firstTop) {
+  /**
+   * y of each row of a column. With `stretch` (option "stretchLines") the spare height is shared
+   * out evenly between the stops, so the line runs all the way down to the bottom of the page
+   * instead of stopping part-way. `stretch` is the most that may be added, as a share of the
+   * column's own height: 1 (so at most 2x) on a one-column poster, 1.5 when there are several.
+   */
+  function placeRows(items, Ls, col, c, firstTop, stretch) {
     const { gapC, gapMin } = gapsFor(items, Ls);
     const ys = [];
     const { s, e, A, sc, sm } = col;
     let scale = 1;
     let t = 1;
-    if (A >= sc) scale = sc > 0 ? Math.min(A / sc, 1.08) : 1;
-    else t = sc - sm > 0 ? Math.max(0, (A - sm) / (sc - sm)) : 0;
+    const STRETCH_MAX = stretch || 0;
+    let extra = 0; // added evenly to every gap
+    if (A >= sc) {
+      scale = sc > 0 ? Math.min(A / sc, 1.08) : 1;
+      if (STRETCH_MAX && col.e > col.s) extra = Math.min(A - sc * scale, STRETCH_MAX * sc) / (col.e - col.s);
+    } else t = sc - sm > 0 ? Math.max(0, (A - sm) / (sc - sm)) : 0;
     let y = firstTop;
     for (let i = s; i <= e; i++) {
       ys.push(y);
       if (i < e) {
-        const g = A >= sc ? gapC[i] * scale : gapMin[i] + t * (gapC[i] - gapMin[i]);
+        const g = A >= sc ? gapC[i] * scale + extra : gapMin[i] + t * (gapC[i] - gapMin[i]);
         y -= g;
       }
     }
@@ -996,6 +1024,7 @@
     if (opts.noIds && !cfg.noIds) cfg = withNoIds(cfg);
     cfg = withEndNotes(cfg);
     if (opts.bandRoutes && !cfg.bandRoutes) cfg = { ...cfg, bandRoutes: true };
+    if (opts.stretchLines && !cfg.stretchLines) cfg = { ...cfg, stretchLines: true };
     if (opts.validFromOnly && !cfg.validFromOnly) cfg = { ...cfg, validFromOnly: true };
     if (!opts.plainTransfers || cfg.plainTransfers) return cfg;
     const items = cfg.items.map((it) => {
@@ -1246,7 +1275,7 @@
       const SX = ox + SPUR_REL;
       const X1 = ox + COL_W;
       const firstTop = c === 0 ? P.firstTop : P.otherTop;
-      const ys = placeRows(items, Ls, col, c, firstTop);
+      const ys = placeRows(items, Ls, col, c, firstTop, cfg.stretchLines ? (P.cols.length > 1 ? 1.5 : 1) : 0);
       const rows = [];
       for (let i = col.s; i <= col.e; i++) rows.push({ it: items[i], L: Ls[i], y: ys[i - col.s], i });
 

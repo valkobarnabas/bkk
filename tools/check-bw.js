@@ -19,7 +19,7 @@ for (const st of pack.stops) {
   if (!rs.length) continue;
   for (const cfg of A.build(ctx, st.code, rs, {})) {
     if (k++ % step) continue;
-    for (const opts of [{ bw: true }, { bw: true, plainTransfers: true, textSigns: true }]) {
+    for (const opts of [{ bw: true }, { bw: true, plainTransfers: true }]) {
       n++;
       const svg = P.render(cfg, opts).svg;
       for (const m of svg.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []) {
