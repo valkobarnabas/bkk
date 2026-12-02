@@ -33,7 +33,8 @@
   const YELLOW = "#ffd200";
   const WHITE = "#ffffff";
   const BLACK = "#000000";
-  const BW_TILE = "#4a4a4a"; // header route tiles in black-and-white mode
+  const BW_TILE = "#4a4a4a"; // header route tiles (and the route line) in black-and-white mode
+  const BW_XFER = "#6b6b6b"; // at-stop transfer squares: a little lighter, to stand out from the route line
 
   // Black-and-white mode is a design of its own, not the colours turned grey: routes are told
   // apart by their letters, "at the stop" is solid black and "near" is white with a dashed
@@ -219,22 +220,20 @@
   }
 
   // ------------------------------------------------------------ primitives
-  const NEAR_PAD = 0.55; // outline of a "near" transfer sits this far outside the square
   const NEAR_DASH = "2.1 1.15";
   const badgeW = (label, fs = 7.6) => Math.max(sw(label, "F-Bold", fs) + 4.4, 11.5);
 
   function badge(d, x, y, r, h = 10.5, fs = 7.6) {
     const label = r.n;
     const w = badgeW(label, fs);
-    // plain-transfers mode: a dashed black outline, just outside the square (so it
-    // shows up on navy routes too), marks routes that are not at this stop
-    if (BWM && r.near) {
-      // black and white: a near route is a white square with a dashed black border
-      d.rect(x, y - h / 2, w, h, { fill: WHITE, stroke: BLACK, sw: 1, dash: NEAR_DASH });
-      d.text(x + w / 2, y - fs * 0.35, label, "F-Bold", fs, BLACK, { anchor: "middle" });
+    // plain-transfers mode: a route that is not at this stop (a near one) is a white square with a
+    // dashed outline and lettering in the route's colour (black in black and white)
+    if (r.near) {
+      const nc = BWM ? BLACK : r.c;
+      d.rect(x, y - h / 2, w, h, { fill: WHITE, stroke: nc, sw: 1, dash: NEAR_DASH });
+      d.text(x + w / 2, y - fs * 0.35, label, "F-Bold", fs, nc, { anchor: "middle" });
       return x + w + 1.8;
     }
-    if (r.near) d.rect(x - NEAR_PAD, y - h / 2 - NEAR_PAD, w + 2 * NEAR_PAD, h + 2 * NEAR_PAD, { stroke: BLACK, sw: 0.95, dash: NEAR_DASH });
     d.rect(x, y - h / 2, w, h, { fill: r.c });
     d.text(x + w / 2, y - fs * 0.35, label, "F-Bold", fs, r.t || WHITE, { anchor: "middle" });
     return x + w + 1.8;
@@ -895,7 +894,6 @@
   /**
    * Where trips end, the stop gets a note instead of a headboard sign:
    * "(Trips to Junction end here)", with the destination in bold. Always on.
-   * Option "textSigns" additionally writes the destinations on the bands as text.
    */
   function withEndNotes(cfg) {
     if (cfg.endNotes) return cfg;
@@ -917,10 +915,6 @@
       return { ...it, chips: [], endNote: segs };
     });
     return { ...cfg, items, endNotes: true };
-  }
-
-  function withTextSigns(cfg) {
-    return { ...cfg, textSigns: true };
   }
 
   /** Word-wraps italic text that has bold parts: `segs` is [{t, b}]; returns lines of {t, b} words. */
@@ -962,7 +956,7 @@
    */
   /** Option "bw": every route colour becomes black (white lettering); see setPalette. */
   function withBw(cfg) {
-    const black = (r) => ({ ...r, c: BW_TILE, t: WHITE }); // at-stop transfer squares: the header tiles' dark grey
+    const black = (r) => ({ ...r, c: BW_XFER, t: WHITE });
     return {
       ...cfg,
       bw: true,
@@ -1002,7 +996,7 @@
     if (opts.noIds && !cfg.noIds) cfg = withNoIds(cfg);
     cfg = withEndNotes(cfg);
     if (opts.bandRoutes && !cfg.bandRoutes) cfg = { ...cfg, bandRoutes: true };
-    if (opts.textSigns && !cfg.textSigns) cfg = withTextSigns(cfg);
+    if (opts.validFromOnly && !cfg.validFromOnly) cfg = { ...cfg, validFromOnly: true };
     if (!opts.plainTransfers || cfg.plainTransfers) return cfg;
     const items = cfg.items.map((it) => {
       if (!it.groups || !it.groups.length) return it;
@@ -1092,9 +1086,7 @@
         }
         tiles += 3;
       }
-      rw = cfg.textSigns
-        ? Math.max(rw, 10 + tiles + sw(lab, "F-Semi", 11.5) + 5 + sw(dest.title || dest.sign, "F-Bold", 10.5) + 8)
-        : Math.max(rw, 10 + tiles + sw(lab, "F-Bold", 12) + 8 + ledWidth(dest.sign, 6.4, 0.5) + 8);
+      rw = Math.max(rw, 10 + tiles + sw(lab, "F-Bold", 12) + 8 + ledWidth(dest.sign, 6.4, 0.5) + 8);
     }
     return { col: Math.ceil(col), rw: Math.ceil(rw) };
   }
@@ -1477,16 +1469,6 @@
       bx += 3;
     }
     const lab = dest.direction ? `${dest.direction} towards` : "Towards";
-    if (cfg.textSigns) {
-      // no headboard: "Westbound towards" and the destination, written out
-      d.text(bx, y - BAND_H / 2 - 4.1, lab, "F-Semi", 11.5, INK);
-      const tx = bx + sw(lab, "F-Semi", 11.5) + 5;
-      const title = dest.title || dest.sign;
-      let tfs = 13;
-      while (sw(title, "F-Bold", tfs) > x + w - 8 - tx && tfs > 10.5) tfs -= 0.5;
-      d.text(tx, y - BAND_H / 2 - tfs * 0.35, ellipsize(title, "F-Bold", tfs, x + w - 8 - tx), "F-Bold", tfs, INK);
-      return;
-    }
     d.text(bx, y - BAND_H / 2 - 4.1, lab, "F-Bold", 12, INK);
     const cx0 = bx + sw(lab, "F-Bold", 12) + 8;
     const fl = fitLed(dest.sign, x + w - 8 - cx0, 10.4, 0.5, 6.4);
@@ -1571,8 +1553,8 @@
     const ly4 = ly3 - 22;
     let bx = lx;
     for (const r of [
-      { n: "A", c: BWM ? BW_TILE : "#EE3325" },
-      { n: "B", c: BWM ? BW_TILE : "#80BC00" },
+      { n: "A", c: BWM ? BW_XFER : "#EE3325" },
+      { n: "B", c: BWM ? BW_XFER : "#80BC00" },
       // plain mode: F stands for a near transfer (dashed outline), set apart from A and B
       ...(cfg.plainTransfers ? [{ n: "F", c: BWM ? BLACK : NAVY, near: true, gap: true }] : [{ n: "F", c: BWM ? BLACK : NAVY }]),
     ]) {
@@ -1602,11 +1584,6 @@
       d.text(lx + 7, my + 0.1, m.letter, "F-Bold", 6.8, WHITE, { anchor: "middle" });
       d.text(tx0, my - 0.4, "Only trips towards", "F-Reg", 8.4, INK);
       const sx = tx0 + sw("Only trips towards", "F-Reg", 8.4) + 5;
-      if (cfg.textSigns) {
-        const names = (m.titles && m.titles.length ? m.titles : m.signs).join(" / ");
-        d.text(sx, my - 0.4, ellipsize(names, "F-Bold", 8.8, RX0 + RWd - 8 - sx), "F-Bold", 8.8, INK);
-        continue;
-      }
       const fl = fitLed(m.signs.join(" / "), RX0 + RWd - 8 - sx, 6.2, 0.55, 4.6);
       ledChip(d, sx, my + 2.4, fl.text, 11, fl.fs, 0.55);
     }
@@ -1664,7 +1641,11 @@
       d.text(vx, vy, txt, font, VFS, "#333333");
       vx += sw(txt, font, VFS);
     };
-    if (cfg.validFrom && cfg.validTo) {
+    if (cfg.validFrom && cfg.validFromOnly) {
+      piece("Valid from ", "F-Ital");
+      piece(cfg.validFrom, "F-Bold");
+      piece(".", "F-Ital");
+    } else if (cfg.validFrom && cfg.validTo) {
       piece("Valid from ", "F-Ital");
       piece(cfg.validFrom, "F-Bold");
       piece(" until ", "F-Ital");
