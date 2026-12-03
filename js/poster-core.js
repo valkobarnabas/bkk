@@ -886,9 +886,12 @@
     let extra = 0; // added evenly to every gap
     if (A >= sc) {
       scale = sc > 0 ? Math.min(A / sc, 1.08) : 1;
-      if (STRETCH_MAX && col.e > col.s) extra = Math.min(A - sc * scale, STRETCH_MAX * sc) / (col.e - col.s);
+      // in the first column the run from the poster's own stop down to the next stop is a segment
+      // like the others, so it takes its share of the stretch too (and is not left looking short)
+      const segs = col.e - col.s + (c === 0 ? 1 : 0);
+      if (STRETCH_MAX && col.e > col.s) extra = Math.min(A - sc * scale, STRETCH_MAX * sc) / segs;
     } else t = sc - sm > 0 ? Math.max(0, (A - sm) / (sc - sm)) : 0;
-    let y = firstTop;
+    let y = firstTop - (c === 0 ? extra : 0);
     for (let i = s; i <= e; i++) {
       ys.push(y);
       if (i < e) {
