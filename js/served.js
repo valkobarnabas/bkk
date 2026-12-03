@@ -988,7 +988,8 @@ function spansConnect(fromSpans, toSpans) {
   for (const from of fromSpans) {
     for (const to of toSpans) {
       if (!sharesDay(from.days, to.days)) continue;
-      if (to.last >= from.first) return true;
+      // the two really run at the same time: neither starts after the other has finished
+      if (to.last >= from.first && to.first <= from.last) return true;
     }
   }
   return false;
@@ -1019,7 +1020,7 @@ function serviceOverlaps(pack, fromRoute, fromStop, toRoute, toStop, fromBoards,
   const from = serviceSpan(pack, fromRoute, fromStop);
   const to = serviceSpan(pack, toRoute, toStop);
   if (!from || !to) return true;
-  return to.last >= from.first;
+  return to.last >= from.first && to.first <= from.last;
 }
 
 function chooseNearbyTransfers(nearby) {
@@ -2456,6 +2457,7 @@ const api = {
   loiItemsForStop,
   transfersForStop,
   serviceOverlaps,
+  routeDepartsFrom,
   clockSpans,
   buildClockIndex,
   addHourMinutes,
