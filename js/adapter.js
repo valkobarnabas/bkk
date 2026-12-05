@@ -135,7 +135,9 @@
             let shared = 0;
             for (const c of sets[i]) if (sets[j].has(c)) shared++;
             const union = sets[i].size + sets[j].size - shared;
-            if (shared < 2 || !union) continue;
+            // (two routes that both go on to just the one same stop, such as J and O at
+            // Johnson / Orchard, share a single stop and still merge)
+            if (!union || (shared < 2 && !(shared === 1 && union === 1))) continue;
             if (shared / union >= threshold) parent[find(j)] = find(i);
           }
         }

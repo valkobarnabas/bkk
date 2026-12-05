@@ -293,10 +293,10 @@
     if (!noSchoolEl.checked) p.set("school", "1");
     if (!letterEl.checked) p.set("letter", "0");
     if (!plainEl.checked) p.set("plain", "0");
-    if (validEl.checked) p.set("validfrom", "1");
-    if (stretchEl.checked) p.set("stretch", "1");
-    if (noIdsEl.checked) p.set("noids", "1");
-    if (bandEl.checked) p.set("bandroutes", "1");
+    if (!validEl.checked) p.set("validfrom", "0");
+    if (!stretchEl.checked) p.set("stretch", "0");
+    if (!noIdsEl.checked) p.set("noids", "0");
+    if (!bandEl.checked) p.set("bandroutes", "0");
     if (bwEl.checked) p.set("bw", "1");
     history.replaceState(null, "", "?" + p.toString());
   }
@@ -312,10 +312,10 @@
     if (params.get("school") === "1") noSchoolEl.checked = false;
     if (params.get("letter") === "0") letterEl.checked = false;
     if (params.get("plain") === "0") plainEl.checked = false;
-    if (params.get("validfrom") === "1") validEl.checked = true;
-    if (params.get("stretch") === "1") stretchEl.checked = true;
-    if (params.get("noids") === "1") noIdsEl.checked = true;
-    if (params.get("bandroutes") === "1") bandEl.checked = true;
+    if (params.get("validfrom") === "0") validEl.checked = false;
+    if (params.get("stretch") === "0") stretchEl.checked = false;
+    if (params.get("noids") === "0") noIdsEl.checked = false;
+    if (params.get("bandroutes") === "0") bandEl.checked = false;
     if (params.get("bw") === "1") bwEl.checked = true;
     showPicked(stop);
     const route = params.get("route");

@@ -13,17 +13,20 @@
  *                      from this stop are merged into one poster
  *   --no-merge         one poster per route instead
  *   --school           include school-extra routes
- *   --no-letter / --no-plain-transfers   turn off the two defaults below
+ *   --no-letter / --no-plain-transfers   turn off the first two defaults below
  *   --letter           (default) always output a US Letter page (portrait or landscape);
  *                      big posters are shrunk to fit, so the type gets smaller.
  *                      Stays portrait; the log says what --landscape would print at
  *   --landscape        like --letter, but on a landscape sheet
  *   --plain-transfers  (default) list every transfer route once: no "+", no walking distances,
  *                      and no walking row in the key
- *   --stretch-lines    spread the stops down the whole page (a one-column poster by at most 2x)
- *   --valid-from-only  the validity line says "Valid from [date]." with no end date
- *   --band-routes      route squares left of "Eastbound towards" in every band, even for a one-route poster
- *   --no-stop-numbers  leave the stop numbers off the diagram (the current stop keeps its own)
+ *   --stretch-lines    (default) spread the stops down the whole page (a one-column poster by at most 2x);
+ *                      --no-stretch-lines turns it off
+ *   --valid-from-only  (default) the validity line says "Valid from [date]." with no end date;
+ *                      --valid-through brings back "Valid from [date] until [date]"
+ *   --band-routes      (default; --no-band-routes turns it off) route squares left of "Eastbound towards" in every band, even for a one-route poster
+ *   --no-stop-numbers  (default) leave the stop numbers off the diagram (the current stop keeps its own);
+ *                      --stop-numbers puts them back
  *   --bw               black-and-white design for B/W printing: solid black routes, near transfers
  *                      as white dashed boxes, white-on-black signs, darker greys, no colour at all
  *   --format LIST      svg (default), html, pdf  (pdf needs Edge or Chrome)
@@ -45,7 +48,7 @@ const Poster = require("./js/poster-core.js");
 const Search = require("./js/search.js");
 
 function parseArgs(argv) {
-  const a = { format: "svg", out: "out", merge: true, school: false, fit: "letter", plainTransfers: true };
+  const a = { format: "svg", out: "out", merge: true, school: false, fit: "letter", plainTransfers: true, validFromOnly: true, stretchLines: true, noIds: true, bandRoutes: true };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     const next = () => argv[++i];
@@ -60,9 +63,13 @@ function parseArgs(argv) {
     else if (k === "--no-plain-transfers") a.plainTransfers = false;
     else if (k === "--plain-transfers") a.plainTransfers = true;
     else if (k === "--valid-from-only") a.validFromOnly = true;
+    else if (k === "--valid-through") a.validFromOnly = false;
     else if (k === "--stretch-lines") a.stretchLines = true;
+    else if (k === "--no-stretch-lines") a.stretchLines = false;
     else if (k === "--no-stop-numbers") a.noIds = true;
+    else if (k === "--stop-numbers") a.noIds = false;
     else if (k === "--band-routes") a.bandRoutes = true;
+    else if (k === "--no-band-routes") a.bandRoutes = false;
     else if (k === "--bw") a.bw = true;
     else if (k === "--landscape") (a.fit = "letter"), (a.orientation = "landscape");
     else if (k === "--format") a.format = next();

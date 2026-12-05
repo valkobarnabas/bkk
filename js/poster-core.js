@@ -876,7 +876,7 @@
    * instead of stopping part-way. `stretch` is the most that may be added, as a share of the
    * column's own height: 1 (so at most 2x) on a one-column poster, 1.5 when there are several.
    */
-  function placeRows(items, Ls, col, c, firstTop, stretch) {
+  function placeRows(items, Ls, col, c, firstTop, stretch, seg0) {
     const { gapC, gapMin } = gapsFor(items, Ls);
     const ys = [];
     const { s, e, A, sc, sm } = col;
@@ -888,8 +888,10 @@
       scale = sc > 0 ? Math.min(A / sc, 1.08) : 1;
       // in the first column the run from the poster's own stop down to the next stop is a segment
       // like the others, so it takes its share of the stretch too (and is not left looking short)
+      // (a poster whose line has only one stop below the stop bar stretches that one segment)
       const segs = col.e - col.s + (c === 0 ? 1 : 0);
-      if (STRETCH_MAX && col.e > col.s) extra = Math.min(A - sc * scale, STRETCH_MAX * sc) / segs;
+      const base = sc + (c === 0 ? seg0 || 0 : 0);
+      if (STRETCH_MAX && segs > 0 && base > 0) extra = Math.min(A - sc * scale, STRETCH_MAX * base) / segs;
     } else t = sc - sm > 0 ? Math.max(0, (A - sm) / (sc - sm)) : 0;
     let y = firstTop - (c === 0 ? extra : 0);
     for (let i = s; i <= e; i++) {
@@ -1278,7 +1280,7 @@
       const SX = ox + SPUR_REL;
       const X1 = ox + COL_W;
       const firstTop = c === 0 ? P.firstTop : P.otherTop;
-      const ys = placeRows(items, Ls, col, c, firstTop, cfg.stretchLines ? (P.cols.length > 1 ? 1.5 : 1) : 0);
+      const ys = placeRows(items, Ls, col, c, firstTop, cfg.stretchLines ? (P.cols.length > 1 ? 1.5 : 1) : 0, barTop - bar.h / 2 - firstTop);
       const rows = [];
       for (let i = col.s; i <= col.e; i++) rows.push({ it: items[i], L: Ls[i], y: ys[i - col.s], i });
 
