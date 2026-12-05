@@ -130,7 +130,7 @@
     routesEl.innerHTML = stop.routes
       .map(
         (r) =>
-          `<label><input type="checkbox" data-route="${esc(r.n)}" /> <span class="pill" style="background:${r.c};color:${r.t}">${esc(r.n)}</span>${r.s ? " extra" : ""}</label>`
+          `<label><input type="checkbox" data-route="${esc(r.n)}"${r.s ? "" : " checked"} /> <span class="pill" style="background:${r.c};color:${r.t}">${esc(r.n)}</span>${r.s ? " extra" : ""}</label>`
       )
       .join("");
     syncRouteChecks();
