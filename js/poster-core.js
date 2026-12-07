@@ -221,11 +221,16 @@
 
   // ------------------------------------------------------------ primitives
   const NEAR_DASH = "2.1 1.15";
-  const badgeW = (label, fs = 7.6) => Math.max(sw(label, "F-Bold", fs) + 4.4, 11.5);
+  // transfer squares (and the D tile beside a name) grow with the stop names, see setNameScale()
+  const xbFs = () => 7.6 * NAME_K;
+  const xbH = () => 10.5 * NAME_K;
+  const xbMin = () => 11.5 * NAME_K;
+  const xbW = (label) => badgeW(label, xbFs(), xbMin());
+  const badgeW = (label, fs = 7.6, minW = 11.5) => Math.max(sw(label, "F-Bold", fs) + 4.4, minW);
 
-  function badge(d, x, y, r, h = 10.5, fs = 7.6) {
+  function badge(d, x, y, r, h = 10.5, fs = 7.6, minW = 11.5) {
     const label = r.n;
-    const w = badgeW(label, fs);
+    const w = badgeW(label, fs, minW);
     // plain-transfers mode: a route that is not at this stop (a near one) is a white square with a
     // dashed outline and lettering in the route's colour (black in black and white)
     if (r.near) {
@@ -264,7 +269,7 @@
   // walking distance after groups that are not at this stop. Wraps lines.
   function groupWidth(g) {
     let w = 0;
-    for (const r of g.routes) w += badgeW(r.n) + 1.8;
+    for (const r of g.routes) w += xbW(r.n) + 1.8;
     if (g.walk) w += 11.2 + sw(`${g.walk} ft`, "F-Reg", 6.6) + 3;
     return w;
   }
@@ -322,10 +327,10 @@
         x += plus;
       }
       g.routes.forEach((r, ri) => {
-        const bw = badgeW(r.n) + (tight ? 1.2 : 1.8) + (r.near ? (tight ? 0.8 : 1.2) : 0);
+        const bw = xbW(r.n) + (tight ? 1.2 : 1.8) + (r.near ? (tight ? 0.8 : 1.2) : 0);
         const last = ri === g.routes.length - 1;
         // what has to fit is the badge itself (the little space after it is not needed at the line's end)
-        const need = badgeW(r.n) + (last && g.walk ? 1.8 + 11.2 + sw(`${g.walk} ft`, "F-Reg", 6.6) + 3 : 0);
+        const need = xbW(r.n) + (last && g.walk ? 1.8 + 11.2 + sw(`${g.walk} ft`, "F-Reg", 6.6) + 3 : 0);
         const gap = r.gap && x > x0 ? (tight ? 3.5 : 5) : 0; // plain mode: space between at-stop and nearby routes
         if (x > x0 && x + gap + need > xmax) {
           wrap();
@@ -347,9 +352,9 @@
   function drawTransferLine(d, items, y) {
     for (const it of items) {
       if (it.t === "plus") {
-        d.text(it.x + 0.5, y - 2.8, "+", "F-Bold", 8, DGREY);
+        d.text(it.x + 0.5, y - 2.8 * NAME_K, "+", "F-Bold", 8 * NAME_K, DGREY);
       } else if (it.t === "badge") {
-        badge(d, it.x, y, it.r);
+        badge(d, it.x, y, it.r, xbH(), xbFs(), xbMin());
       } else {
         walker(d, it.x + 0.6, y - 4.9, 9.8, DGREY);
         d.text(it.x + 11.2, y - 2.3, `${it.ft} ft`, "F-Reg", 6.6, DGREY);
@@ -365,9 +370,16 @@
   }
 
   // ------------------------------------------------------------ item measuring
-  const NAME_FS = 10;
-  const NAME_PITCH = 11.5;
-  const XFER_PITCH = 12.5;
+  let NAME_FS = 10;
+  let NAME_PITCH = 11.5;
+  let NAME_K = 1; // stop names grow by this factor on a stretched poster, see plan()
+  function setNameScale(k) {
+    NAME_K = Math.round((k || 1) * 1000) / 1000;
+    NAME_FS = 10 * NAME_K;
+    NAME_PITCH = 11.5 * NAME_K;
+    XFER_PITCH = 12.5 * NAME_K;
+  }
+  let XFER_PITCH = 12.5;
   const ID_FS = 6.5; // stop number text
   const ALT_ID_FS = 5.9; // ... for an "or ..." stop
   const ALSO_GAP = 3.2; // extra space between a boxed terminus and its "or ..." stop
@@ -388,7 +400,7 @@
 
     // a tile (the D on a 75/D poster) left of the name for stops only that route serves
     const tags = it.tags && it.tags.length ? it.tags : null;
-    const tagW = tags ? tags.reduce((s, t) => s + badgeW(t.n) + 1.8, 0) + 2.6 : 0;
+    const tagW = tags ? tags.reduce((s, t) => s + xbW(t.n) + 1.8, 0) + 2.6 : 0;
     const nxn = nx + tagW; // where the name starts
 
     let fs = NAME_FS;
@@ -465,7 +477,7 @@
     L.nameLines = nameLines;
     let bottom = 9 + NAME_PITCH * (nameLines - 1);
     const yOff = 15 + NAME_PITCH * (nameLines - 1); // center of the first transfer/chip line
-    if (xf) bottom = yOff + XFER_PITCH * (used - 1) + 5.4;
+    if (xf) bottom = yOff + XFER_PITCH * (used - 1) + 5.4 * NAME_K;
     for (const ch of L.chips) bottom = Math.max(bottom, yOff + XFER_PITCH * ch.line + 5.9);
     L.yOff = yOff;
     L.termLines = [];
@@ -792,6 +804,15 @@
       if (!more) break;
       bh += 1;
       columns = more;
+    }
+    // With the boxes settled, the times take the largest size that fits them: the widest time
+    // ("12:39", bold for PM) with a little air to either side, and a box height of 1.8x the type size.
+    for (let f2 = 40; f2 / 2 > fs; f2--) {
+      const f = f2 / 2;
+      if (sw("12:39", "F-Bold", f) + 6.5 <= bw && f * 1.8 <= bh) {
+        fs = f;
+        break;
+      }
     }
     return { cols, fs, gap, bw, bh, columns };
   }
@@ -1125,6 +1146,8 @@
     return { col: Math.ceil(col), rw: Math.ceil(rw) };
   }
 
+  const NAME_GROW_MAX = 1.3; // stop names on a stretched poster grow by at most this factor
+  const NAME_GROW_SKIP = 3; // ... judged without up to this many very long names
   const TIGHT_GAIN = 1.03; // the tighter tier must print at least this much larger to be used
 
   function plan(cfg, opts) {
@@ -1132,15 +1155,17 @@
     cfg = withOptions(cfg, opts);
     const items = cfg.items;
     const legH = legendHeight(cfg);
+    setNameScale(1);
 
-    // row measurements depend on the diagram column width only
+    // row measurements depend on the diagram column width (and the name size) only
     const measured = new Map();
     const measure = (colW) => {
-      let m = measured.get(colW);
+      const key = colW + "|" + NAME_K;
+      let m = measured.get(key);
       if (!m) {
         setGeo({ colW, rw: RW0 });
         m = { Ls: items.map((it, i) => measureItem(it, i === items.length - 1)), bar: stopBar(cfg) };
-        measured.set(colW, m);
+        measured.set(key, m);
       }
       return m;
     };
@@ -1265,6 +1290,22 @@
       }
     }
     if (!best) throw new Error("This stop has too much information to fit on one poster.");
+    // A stretched poster has spare height: the stop names grow (and the minutes, see drawDiagram), by at most
+    // NAME_GROW_MAX, to the largest size at which every name keeps its full size (none has to be
+    // shrunk to fit its width) and every stop still has its comfortable spacing. Up to
+    // NAME_GROW_SKIP very long names may be left out of that test; they shrink on their own.
+    if (cfg.stretchLines) {
+      for (let k = NAME_GROW_MAX; k > 1.001; k -= 0.025) {
+        setNameScale(k);
+        const got = attempt(best, { tau: 1, minFs: best.tier.minFs });
+        if (!got) continue;
+        const shrunk = got.Ls.filter((L) => L.fs < NAME_FS - 0.01).length;
+        if (shrunk > NAME_GROW_SKIP) continue;
+        best = { ...best, Ls: got.Ls, bar: got.bar, cols: got.cols, nameK: k };
+        break;
+      }
+    }
+    if (!best.nameK) setNameScale(1);
     setGeo(best.geo || null);
     return best;
   }
@@ -1343,6 +1384,16 @@
         spurs.push(sp);
       }
 
+      // A side branch that ends the column (it does not rejoin) leaves the main line running on
+      // beside it, down to the bottom of the column, where the dashes carry it into the next one.
+      if (c < P.cols.length - 1 && rows.length && rows[rows.length - 1].it.lane) {
+        const last = rows.length - 1;
+        if (spurs.some((sp) => sp.e === last && sp.join == null)) {
+          lastMainY = Math.min(lastMainY, rows[last].y);
+          endsAtRow = false;
+        }
+      }
+
       // below the last stop of a column that carries on, a short stretch of line runs out of the
       // node before the dashes begin (mirrors the line that leads into the first stop up top)
       const tail = c < P.cols.length - 1 && endsAtRow ? 5.6 + TAIL_LEN : 0;
@@ -1415,8 +1466,13 @@
           d.circle(lx, y, 5.6, { fill: RC });
           d.circle(lx, y, 3.6, { fill: WHITE });
         }
-        if (it.lane) d.text(SX - 9, y - 3.2, `${it.min}\u2019`, "F-Semi", 9, INK, { anchor: "end" });
-        else d.text(LX - 12, y - 3.6, `${it.min}\u2019`, "F-Semi", 10.5, INK, { anchor: "end" });
+        // on a stretched poster whose names grew, the minutes grow with them: half a point
+        // smaller than the names (never below their normal size)
+        const minFs = Math.max(10.5, NAME_FS - 0.5);
+        if (it.lane) {
+          const f = minFs - 1.5;
+          d.text(SX - 9, y - 3.2 * (f / 9), `${it.min}\u2019`, "F-Semi", f, INK, { anchor: "end" });
+        } else d.text(LX - 12, y - 3.6 * (minFs / 10.5), `${it.min}\u2019`, "F-Semi", minFs, INK, { anchor: "end" });
 
         // name lines
         let ly = y - 3.4;
@@ -1427,7 +1483,7 @@
         // route tile(s) for stops only a partner route serves (the D on a 75/D poster)
         if (L.tags) {
           let tx = ox + L.nx;
-          for (const tg of L.tags) tx = badge(d, tx, ly + L.fs * 0.3, { n: tg.n, c: BWM ? BW_TILE : tg.c }, 10.5, 7.6);
+          for (const tg of L.tags) tx = badge(d, tx, ly + L.fs * 0.3, { n: tg.n, c: BWM ? BW_TILE : tg.c }, xbH(), xbFs(), xbMin());
         }
         if (boxed) {
           const wMax = Math.max(...L.lines.map((ln) => sw(ln, L.font, L.fs)));

@@ -116,6 +116,16 @@
       return set;
     }
 
+    const verona = (inst) => /VERONA/i.test(String((inst.board && inst.board.dest) || ""));
+    /** {d2, p75} when `x` is a D2 group that has trips to Verona and `y` is a 75 group. */
+    const d2With75 = (x, y) =>
+      String(x.routeName).toUpperCase() === "D" &&
+      String(x.titleCode).toUpperCase() === "D2" &&
+      x.instances.some(verona) &&
+      String(y.routeName) === "75"
+        ? { d2: x, p75: y }
+        : null;
+
     /** Union-find over groups that serve (nearly) the same stops from here. */
     function clusterGroups(groups, opts) {
       const parent = groups.map((_, i) => i);
@@ -132,6 +142,18 @@
             // Never merge two groups of one route: different directions, or
             // numbered variants such as A1 and A2, which keep their own posters.
             if (a.routeName === b.routeName) continue;
+            // A D2 toward Verona only merges with a 75 when both go on to exactly the same stops
+            // (not counting the D2's own trips to Verona, which leave the 75's way).
+            const pair = d2With75(a, b) || d2With75(b, a);
+            if (pair) {
+              const d2Set = new Set();
+              for (const inst of pair.d2.instances) {
+                if (verona(inst)) continue;
+                for (const c of inst.remaining) d2Set.add(c);
+              }
+              const s75 = groupStops(pair.p75);
+              if (d2Set.size !== s75.size || [...d2Set].some((c) => !s75.has(c))) continue;
+            }
             let shared = 0;
             for (const c of sets[i]) if (sets[j].has(c)) shared++;
             const union = sets[i].size + sets[j].size - shared;
@@ -199,9 +221,11 @@
                 S.boardParts(g.titleCode).variant
             );
             if (numbered.length) {
-              const first = numbered
-                .map((g) => g.titleCode)
-                .sort(S.compareBoardCodes)[0];
+              const codesSorted = numbered.map((g) => g.titleCode).sort(S.compareBoardCodes);
+              let first = codesSorted[0];
+              // the rare D to Ingersoll comes from Verona, like the D2 (see posterKeyGroups)
+              const d2 = codesSorted.find((c) => String(c).toUpperCase() === "D2");
+              if (rn === "d" && d2 && /INGERSOLL/i.test(String((h.board && h.board.dest) || ""))) first = d2;
               if (!poster.titleCodes.has(first)) continue;
             }
           }
@@ -909,9 +933,10 @@
     }
 
     /**
-     * The A2's High Crossing spur runs after East Springs, but its (late night / early morning)
-     * trips are quicker, so by minutes it can sort ahead of East Springs. Put it after East
-     * Springs, with East Springs' minute on its first two stops and one more on the next two.
+     * The A2's High Crossing spur always comes after East Springs, but its (late night / early
+     * morning) trips are quicker, so by minutes it can sort ahead of East Springs and of the stop
+     * before it (Independence). Put it right after East Springs; spur stops that would be earlier
+     * than East Springs get East Springs' minute, so the times keep flowing.
      */
     function putSpurAfterEastSprings(items) {
       const isSpur = (it) => it.lane && /^High Crossing/i.test(it.name);
@@ -919,21 +944,27 @@
         if (!items[i].spurStart || !isSpur(items[i])) continue;
         let e = i;
         while (e + 1 < items.length && items[e + 1].lane && !items[e + 1].spurStart) e++;
-        const es = items[e + 1];
-        if (!es || es.lane || !/^East Springs$/i.test(es.name)) continue;
         const block = items.slice(i, e + 1);
         if (!block.every(isSpur)) continue;
         // only the outbound direction (E Springs first, Cross Hill last); the other way round the
         // spur really does come before East Springs
         if (!/at E Springs$/i.test(block[0].name)) continue;
-        items.splice(i, block.length + 1, es, ...block);
+        // East Springs is the next stop of the main line, or one of the next few (Independence
+        // can sit between when the spur's quick trips sort it too early)
+        let k = e + 1;
+        while (k < items.length && k <= e + 3 && !items[k].lane && !/^East Springs$/i.test(items[k].name)) k++;
+        const es = items[k];
+        if (!es || es.lane || !/^East Springs$/i.test(es.name)) continue;
+        const before = items.slice(e + 1, k);
+        items.splice(i, k - i + 1, ...before, es, ...block);
+        // a spur stop that would come earlier than East Springs takes East Springs' minute
         let prev = es.min;
-        block.forEach((it, k) => {
-          it.min = Math.max(it.min, es.min + (k >= 2 ? 1 : 0), prev);
+        block.forEach((it) => {
+          it.min = Math.max(it.min, es.min, prev);
           prev = it.min;
         });
         // whatever follows the spur is not earlier than its last stop
-        for (let k = i + 1 + block.length; k < items.length && items[k].min < prev; k++) items[k].min = prev;
+        for (let m = i + before.length + 1 + block.length; m < items.length && items[m].min < prev; m++) items[m].min = prev;
         break;
       }
     }

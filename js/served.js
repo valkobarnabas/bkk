@@ -426,13 +426,21 @@ function posterKeyGroups(instances, routeByName) {
       }
       if (numbered.size) {
         const variants = [...numbered.keys()].sort((a, b) => Number(a) - Number(b) || String(a).localeCompare(String(b)));
+        // The plain-coded trips go on the first numbered poster, except the rare D to Ingersoll,
+        // which comes from Verona like the D2 (so it rides on the D2 poster when there is one).
+        const toD2 = (inst) =>
+          String(routeName).toUpperCase() === "D" &&
+          /INGERSOLL/i.test(String((inst.board && inst.board.dest) || "")) &&
+          numbered.has("2");
         for (const v of variants) {
           posters.push({
             routeName,
             dirId,
             titleCode: `${parts.base}${v}`,
             familyBase: parts.base,
-            instances: v === variants[0] ? numbered.get(v).concat(parent) : numbered.get(v),
+            instances: numbered
+              .get(v)
+              .concat(parent.filter((inst) => (toD2(inst) ? v === "2" : v === variants[0]))),
           });
         }
       } else {
