@@ -475,8 +475,12 @@
     L.alsoGap = also.length && !L.idExtra ? ALSO_GAP : 0;
     const nameLines = baseLines + L.idExtra / NAME_PITCH + L.alsoGap / NAME_PITCH;
     L.nameLines = nameLines;
-    let bottom = 9 + NAME_PITCH * (nameLines - 1);
-    const yOff = 15 + NAME_PITCH * (nameLines - 1); // center of the first transfer/chip line
+    // Larger names (stretched posters) reach lower below their baseline (a terminus's black box
+    // most of all), and the larger squares are taller: the first transfer line moves down by both.
+    const nameDrop = 0.26 * (NAME_FS - 10) + (it.terminal && NAME_K > 1 ? 1 : 0);
+    const baseLow = 9 + nameDrop;
+    let bottom = baseLow + NAME_PITCH * (nameLines - 1);
+    const yOff = 15 + nameDrop + 5.25 * (NAME_K - 1) + NAME_PITCH * (nameLines - 1); // center of the first transfer/chip line
     if (xf) bottom = yOff + XFER_PITCH * (used - 1) + 5.4 * NAME_K;
     for (const ch of L.chips) bottom = Math.max(bottom, yOff + XFER_PITCH * ch.line + 5.9);
     L.yOff = yOff;
@@ -484,13 +488,13 @@
     if (it.endNote) {
       // "(Trips to X end here)" in place of the headboard sign
       L.termLines = wrapSegs(it.endNote, 7, xmax - nx);
-      const first = Math.max(bottom, 9 + NAME_PITCH * (nameLines - 1)) + 6.5;
+      const first = Math.max(bottom, baseLow + NAME_PITCH * (nameLines - 1)) + 6.5;
       L.termY = first + 3.8;
       bottom = first + L.termLines.length * 8.6;
     }
     if (it.note) {
       L.noteLines = wrapText(it.note, "F-Ital", 6.6, xmax - nx, 3);
-      const first = Math.max(bottom, 9 + NAME_PITCH * (nameLines - 1)) + 3;
+      const first = Math.max(bottom, baseLow + NAME_PITCH * (nameLines - 1)) + 3;
       L.noteY = first + 3.8;
       bottom = first + L.noteLines.length * 8.6;
     }
