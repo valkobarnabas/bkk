@@ -1150,7 +1150,7 @@
     return { col: Math.ceil(col), rw: Math.ceil(rw) };
   }
 
-  const NAME_GROW_MAX = 1.2; // stop names on a stretched poster grow by at most this factor
+  const NAME_GROW_MAX = 1.1; // stop names on a stretched poster grow by at most this factor
   const NAME_GROW_SKIP = 3; // ... judged without up to this many very long names
   const TIGHT_GAIN = 1.03; // the tighter tier must print at least this much larger to be used
 
