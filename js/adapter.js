@@ -463,7 +463,11 @@
           for (const dep of col.deps || []) {
             const k = `${dep.hh}:${dep.mm}`;
             const prev = c.deps.get(k);
-            if (!prev || (dep.noteStar && !prev.noteStar)) c.deps.set(k, dep);
+            if (!prev) c.deps.set(k, dep);
+            else {
+              const keep = dep.noteStar && !prev.noteStar ? dep : prev;
+              c.deps.set(k, keep);
+            }
           }
         }
       }

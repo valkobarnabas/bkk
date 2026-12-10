@@ -11,7 +11,7 @@
 
   const $ = (id) => document.getElementById(id);
   const qEl = $("q"), resultsEl = $("results"), pickedEl = $("picked"), routesEl = $("routes");
-  const noSchoolEl = $("noschool"), mergeEl = $("merge"), letterEl = $("letter"), plainEl = $("plain"), validEl = $("validfrom"), stretchEl = $("stretch"), bwEl = $("bw"), noIdsEl = $("noids"), bandEl = $("bandroutes"), goEl = $("go"), errEl = $("err"), outEl = $("out");
+  const noSchoolEl = $("noschool"), mergeEl = $("merge"), letterEl = $("letter"), plainEl = $("plain"), validEl = $("validfrom"), stretchEl = $("stretch"), bwEl = $("bw"), noSourceEl = $("nosource"), noIdsEl = $("noids"), bandEl = $("bandroutes"), goEl = $("go"), errEl = $("err"), outEl = $("out");
 
   let pack = null, ctx = null, selected = null, logo = null;
   let posterCount = 0;
@@ -174,6 +174,7 @@
   const validOpt = () => validEl.checked;
   const stretchOpt = () => stretchEl.checked;
   const bwOpt = () => bwEl.checked;
+  const noSourceOpt = () => noSourceEl.checked;
   const noIdsOpt = () => noIdsEl.checked;
   const bandOpt = () => bandEl.checked;
 
@@ -217,7 +218,7 @@
           : `Rotate to landscape (${there}% instead of ${here}%)`;
       }
     };
-    const render = (extra) => Poster.render(cfg, Object.assign({ logo, fit: fitOpt(), orientation, plainTransfers: plainOpt(), validFromOnly: validOpt(), stretchLines: stretchOpt(), bw: bwOpt(), noIds: noIdsOpt(), bandRoutes: bandOpt() }, extra || {}));
+    const render = (extra) => Poster.render(cfg, Object.assign({ logo, fit: fitOpt(), orientation, plainTransfers: plainOpt(), validFromOnly: validOpt(), stretchLines: stretchOpt(), bw: bwOpt(), noSource: noSourceOpt(), noIds: noIdsOpt(), bandRoutes: bandOpt() }, extra || {}));
     paint(firstRes);
     // a rotated poster keeps its choice, and always offers the way back
     const showRotateBack = (res) => {
@@ -277,7 +278,7 @@
     let made = 0;
     for (const cfg of posters) {
       try {
-        addCard(cfg, Poster.render(cfg, { logo, fit: fitOpt(), plainTransfers: plainOpt(), validFromOnly: validOpt(), stretchLines: stretchOpt(), bw: bwOpt(), noIds: noIdsOpt(), bandRoutes: bandOpt() }));
+        addCard(cfg, Poster.render(cfg, { logo, fit: fitOpt(), plainTransfers: plainOpt(), validFromOnly: validOpt(), stretchLines: stretchOpt(), bw: bwOpt(), noSource: noSourceOpt(), noIds: noIdsOpt(), bandRoutes: bandOpt() }));
         made++;
       } catch (err) {
         showErr(`${cfg.routes.map((r) => r.label).join(" + ")}: ${err.message || err}`);
@@ -298,6 +299,7 @@
     if (!noIdsEl.checked) p.set("noids", "0");
     if (!bandEl.checked) p.set("bandroutes", "0");
     if (bwEl.checked) p.set("bw", "1");
+    if (noSourceEl.checked) p.set("nosource", "1");
     history.replaceState(null, "", "?" + p.toString());
   }
   goEl.addEventListener("click", generate);
@@ -317,6 +319,7 @@
     if (params.get("noids") === "0") noIdsEl.checked = false;
     if (params.get("bandroutes") === "0") bandEl.checked = false;
     if (params.get("bw") === "1") bwEl.checked = true;
+    if (params.get("nosource") === "1") noSourceEl.checked = true;
     showPicked(stop);
     const route = params.get("route");
     if (route) {

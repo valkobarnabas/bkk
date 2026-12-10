@@ -27,6 +27,7 @@
  *   --band-routes      (default; --no-band-routes turns it off) route squares left of "Eastbound towards" in every band, even for a one-route poster
  *   --no-stop-numbers  (default) leave the stop numbers off the diagram (the current stop keeps its own);
  *                      --stop-numbers puts them back
+ *   --no-source        leave off the small vertical "Source: Metro Transit GTFS ..." line in the right margin
  *   --bw               black-and-white design for B/W printing: solid black routes, near transfers
  *                      as white dashed boxes, white-on-black signs, darker greys, no colour at all
  *   --format LIST      svg (default), html, pdf  (pdf needs Edge or Chrome)
@@ -68,6 +69,7 @@ function parseArgs(argv) {
     else if (k === "--no-stretch-lines") a.stretchLines = false;
     else if (k === "--no-stop-numbers") a.noIds = true;
     else if (k === "--stop-numbers") a.noIds = false;
+    else if (k === "--no-source") a.noSource = true;
     else if (k === "--band-routes") a.bandRoutes = true;
     else if (k === "--no-band-routes") a.bandRoutes = false;
     else if (k === "--bw") a.bw = true;
@@ -155,7 +157,7 @@ function main() {
   if (formats.has("pdf") && !browser) console.error("No Edge/Chrome found for PDF output (set BKK_BROWSER). Writing HTML instead.");
 
   posters.forEach((cfg, i) => {
-    const res = Poster.render(cfg, { logo, fontCss, cols: args.cols, height: args.height, fit: args.fit, orientation: args.orientation, plainTransfers: args.plainTransfers, validFromOnly: args.validFromOnly, stretchLines: args.stretchLines, bw: args.bw, noIds: args.noIds, bandRoutes: args.bandRoutes });
+    const res = Poster.render(cfg, { logo, fontCss, cols: args.cols, height: args.height, fit: args.fit, orientation: args.orientation, plainTransfers: args.plainTransfers, validFromOnly: args.validFromOnly, stretchLines: args.stretchLines, bw: args.bw, noIds: args.noIds, noSource: args.noSource, bandRoutes: args.bandRoutes });
     const base = path.join(
       args.out,
       `${slug(cfg.routes.map((r) => r.label).join("-"))}-${cfg.stopId}${posters.length > 1 ? "-" + (i + 1) : ""}`

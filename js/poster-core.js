@@ -26,7 +26,7 @@
   const BAR_BG_DIM = "#090a26"; // ... for navy routes
   let AMBER = "#f5a623"; // (a few colours change in black-and-white mode, see setPalette)
   const LED_BG = "#0c0c0c";
-  let PM_FILL = "#d6d6d6";
+  const PM_FILL = "#d6d6d6";
   const INK = "#111111";
   let GREY = "#666666";
   let DGREY = "#444444";
@@ -43,7 +43,6 @@
   function setPalette(bw) {
     BWM = !!bw;
     AMBER = BWM ? WHITE : "#f5a623";
-    PM_FILL = BWM ? "#c4c4c4" : "#d6d6d6";
     GREY = BWM ? "#2a2a2a" : "#666666";
     DGREY = BWM ? "#111111" : "#444444";
   }
@@ -1052,6 +1051,7 @@
   function withOptions(cfg, opts) {
     if (opts.bw && !cfg.bw) cfg = withBw(cfg);
     if (opts.noIds && !cfg.noIds) cfg = withNoIds(cfg);
+    if (opts.noSource && !cfg.noSource) cfg = { ...cfg, noSource: true };
     cfg = withEndNotes(cfg);
     if (opts.bandRoutes && !cfg.bandRoutes) cfg = { ...cfg, bandRoutes: true };
     if (opts.stretchLines && !cfg.stretchLines) cfg = { ...cfg, stretchLines: true };
@@ -1606,7 +1606,7 @@
           const mark = t[3] ? ASTERISKS[t[3] - 1] || "*" : "";
           let tfs = BFS;
           const markW = (s) => (mark ? sw(mark, "F-Bold", s * 0.8) + 1.2 : 0);
-          while (mark && tfs > 7 && sw(f.label, font, tfs) + markW(tfs) > BW - 7) tfs -= 0.5;
+          while (mark && tfs > 7 && sw(f.label, font, tfs) + markW(tfs) > BW - 6.5) tfs -= 0.5;
           const lw = sw(f.label, font, tfs);
           const mw = markW(tfs);
           const tx = x + BW / 2 - mw / 2;
@@ -1757,7 +1757,8 @@
     while (Math.max(...dLines.map((l) => sw(l, "F-Reg", dfs))) > RWd && dfs > 4.8) dfs = Math.round((dfs - 0.1) * 10) / 10;
     dLines.forEach((ln, k) => d.text(RX0, FB + 12 - k * (dfs + 2), ln, "F-Reg", dfs, "#333333"));
 
-    // the data source, small and vertical, flowing into the right margin
+    // the data source, small and vertical, flowing into the right margin (option "noSource" omits it)
+    if (cfg.noSource) return;
     const x = W - 13;
     const y = d.Y(FB + 4);
     d.raw(
