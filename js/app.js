@@ -146,6 +146,19 @@
     }
   });
   qEl.addEventListener("focus", () => qEl.select());
+  // the die: fill the box with a random stop that has a regular (non-school) route
+  const diceEl = $("dice");
+  diceEl.addEventListener("click", () => {
+    if (!pack) return;
+    const pool = pack.stops.filter((s) => s.routes.some((r) => !r.s));
+    if (!pool.length) return;
+    let stop = pool[Math.floor(Math.random() * pool.length)];
+    while (pool.length > 1 && selected && stop.code === selected.code) stop = pool[Math.floor(Math.random() * pool.length)];
+    showPicked(stop);
+    diceEl.classList.remove("roll");
+    void diceEl.offsetWidth; // restart the spin
+    diceEl.classList.add("roll");
+  });
   resultsEl.addEventListener("click", (e) => {
     const btn = e.target.closest("button[data-code]");
     if (!btn) return;
@@ -451,6 +464,7 @@
         qEl.placeholder = `${ex.code} or ${ex.name}`;
       }
       qEl.disabled = false;
+      diceEl.disabled = false;
       showErr("");
       openFromQuery();
       if (!selected) qEl.focus();
