@@ -1151,7 +1151,7 @@
   /** Narrowest table column that still holds the key without overflowing. */
   function legendMinWidth(cfg) {
     const R = 8.4;
-    let w = 10 + sw("Key:", "F-Bold", 9.5) + 8 + 36 + 8 + 36 + 10;
+    let w = 10 + 52 + 36 + 8 + 36 + 10;
     const rows = [10 + 52 + sw("Minutes of ride time from this stop", "F-Reg", R) + 10];
     if (cfg.plainTransfers) {
       rows.push(10 + 52 + sw("Transfer to routes at or", "F-Reg", R) + 4 + sw("near", "F-Reg", R) + 6 + 4 + sw("the listed stop", "F-Reg", R) + 10);
@@ -1683,7 +1683,7 @@
     const kh = 18;
     d.text(lx, ly - 3.4, "Key:", "F-Bold", 9.5, INK);
     d.line(lx, ly - 6.2, lx + sw("Key:", "F-Bold", 9.5), ly - 6.2, { stroke: INK, sw: 0.9 });
-    let kx = lx + sw("Key:", "F-Bold", 9.5) + 8;
+    let kx = lx + 52; // the AM box lines up with the text of the rows below
     d.rect(kx, ly - kh / 2, kw, kh, { fill: WHITE, stroke: INK, sw: 1 });
     d.text(kx + kw / 2, ly - 3.6, "AM", "F-Med", 10.5, INK, { anchor: "middle" });
     let px = kx + kw + 8;
