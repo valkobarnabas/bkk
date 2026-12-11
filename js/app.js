@@ -178,6 +178,14 @@
   const noIdsOpt = () => noIdsEl.checked;
   const bandOpt = () => bandEl.checked;
 
+  // Edit mode font-size sliders (percent of the designed size)
+  const SIZE_SLIDERS = [
+    { key: "names", label: "Stop names", min: 85, max: 130 },
+    { key: "minutes", label: "Minutes", min: 70, max: 140 },
+    { key: "times", label: "Departure times", min: 70, max: 120 },
+    { key: "title", label: "Title", min: 70, max: 130 },
+  ];
+
   function addCard(cfg, firstRes) {
     const base = `${slug(cfg.routes.map((r) => r.label).join("-"))}-${cfg.stopId}`;
     const card = document.createElement("article");
@@ -185,16 +193,32 @@
     const label = cfg.routes.map((r) => r.label).join(" + ");
     card.innerHTML =
       `<div class="poster-bar"><span class="meta"></span>` +
+      `<button type="button" data-act="edit" aria-pressed="false">Edit</button>` +
       `<button type="button" data-act="rotate" hidden></button>` +
       `<button type="button" class="primary" data-act="print">Print / Save as PDF</button>` +
       `<button type="button" data-act="svg">Download SVG</button>` +
       `<button type="button" data-act="html">Download HTML</button></div>` +
+      `<div class="edit-panel" hidden>` +
+      SIZE_SLIDERS.map(
+        (s) =>
+          `<label class="edit-size">${s.label} <input type="range" data-size="${s.key}" min="${s.min}" max="${s.max}" step="5" value="100" /> <output>100%</output></label>`
+      ).join("") +
+      `<div class="edit-actions"><button type="button" data-act="clear-uw">Clear UW marks</button>` +
+      `<button type="button" data-act="reset-edits">Reset all edits</button></div>` +
+      `<p class="edit-hint">Click a <b>departure time</b> to mark it as a trip that runs only while UW is in session, shown as (5:14) with an entry in the key ("Trip runs only when UW-Madison is in session"); ` +
+      `Shift-click another time in the same table to mark or unmark everything in between. Downloads and printing include your edits.</p></div>` +
       `<div class="poster-sheet"></div>`;
     const metaEl = card.querySelector(".meta");
     const sheetEl = card.querySelector(".poster-sheet");
     const rotateEl = card.querySelector('[data-act="rotate"]');
+    const panelEl = card.querySelector(".edit-panel");
+    const editBtn = card.querySelector('[data-act="edit"]');
     let orientation; // undefined = portrait unless it cannot stand upright
     let curLandscape = false;
+    // Edit mode: the user's own changes to this poster (kept while the page is open)
+    const edits = { sizes: { names: 1, minutes: 1, times: 1, title: 1 }, uw: {} };
+    let editing = false;
+    let anchor = null; // last time box clicked, for Shift-click ranges
 
     const paint = (res) => {
       card.style.width = `min(100%, ${Math.round((res.width * 96) / 72)}px)`;
@@ -218,7 +242,7 @@
           : `Rotate to landscape (${there}% instead of ${here}%)`;
       }
     };
-    const render = (extra) => Poster.render(cfg, Object.assign({ logo, fit: fitOpt(), orientation, plainTransfers: plainOpt(), validFromOnly: validOpt(), stretchLines: stretchOpt(), bw: bwOpt(), noSource: noSourceOpt(), noIds: noIdsOpt(), bandRoutes: bandOpt() }, extra || {}));
+    const render = (extra) => Poster.render(cfg, Object.assign({ logo, fit: fitOpt(), orientation, plainTransfers: plainOpt(), validFromOnly: validOpt(), stretchLines: stretchOpt(), bw: bwOpt(), noSource: noSourceOpt(), noIds: noIdsOpt(), bandRoutes: bandOpt(), edits, editable: true }, extra || {}));
     paint(firstRes);
     // a rotated poster keeps its choice, and always offers the way back
     const showRotateBack = (res) => {
@@ -229,10 +253,88 @@
       }
     };
 
+    const repaint = () => {
+      const res = render();
+      paint(res);
+      showRotateBack(res);
+    };
+    // sliders re-render the poster a moment after the last movement
+    let sizeTimer = 0;
+    panelEl.addEventListener("input", (e) => {
+      const key = e.target.dataset && e.target.dataset.size;
+      if (!key) return;
+      const out = e.target.parentNode.querySelector("output");
+      out.textContent = `${e.target.value}%`;
+      const prev = edits.sizes[key];
+      edits.sizes[key] = Number(e.target.value) / 100;
+      clearTimeout(sizeTimer);
+      sizeTimer = setTimeout(() => {
+        try {
+          showErr("");
+          repaint();
+        } catch (err) {
+          // too big to fit: put the slider back
+          edits.sizes[key] = prev;
+          e.target.value = Math.round(prev * 100);
+          out.textContent = `${e.target.value}%`;
+          showErr(`Cannot make that bigger: ${err.message || err}`);
+        }
+      }, 150);
+    });
+    panelEl.addEventListener("click", (e) => {
+      const act = e.target.dataset && e.target.dataset.act;
+      if (act === "clear-uw") edits.uw = {};
+      else if (act === "reset-edits") {
+        edits.sizes = { names: 1, minutes: 1, times: 1, title: 1 };
+        edits.uw = {};
+        panelEl.querySelectorAll("[data-size]").forEach((r) => {
+          r.value = 100;
+          r.parentNode.querySelector("output").textContent = "100%";
+        });
+      } else return;
+      anchor = null;
+      showErr("");
+      repaint();
+    });
+    // clicking a departure time while editing marks it as UW-session-only (Shift-click: a range)
+    sheetEl.addEventListener("click", (ev) => {
+      if (!editing) return;
+      const el = ev.target.closest && ev.target.closest("[data-e]");
+      if (!el) return;
+      const key = el.getAttribute("data-e");
+      try {
+        if (!key.startsWith("uw:")) return;
+        const [dj, bj, ij] = key.slice(3).split("|").map(Number);
+        if (ev.shiftKey && anchor && anchor.d === dj && anchor.b === bj) {
+          for (let i = Math.min(anchor.i, ij); i <= Math.max(anchor.i, ij); i++) {
+            if (anchor.on) edits.uw[`${dj}|${bj}|${i}`] = 1;
+            else delete edits.uw[`${dj}|${bj}|${i}`];
+          }
+        } else {
+          const on = !edits.uw[key.slice(3)];
+          if (on) edits.uw[key.slice(3)] = 1;
+          else delete edits.uw[key.slice(3)];
+          anchor = { d: dj, b: bj, i: ij, on };
+        }
+        showErr("");
+        repaint();
+      } catch (err) {
+        showErr(err.message || String(err));
+      }
+    });
+
     card.querySelector(".poster-bar").addEventListener("click", async (e) => {
       const act = e.target.dataset && e.target.dataset.act;
       if (!act) return;
       try {
+        if (act === "edit") {
+          editing = !editing;
+          card.classList.toggle("editing", editing);
+          panelEl.hidden = !editing;
+          editBtn.textContent = editing ? "Done editing" : "Edit";
+          editBtn.setAttribute("aria-pressed", String(editing));
+          return;
+        }
         if (act === "rotate") {
           orientation = curLandscape ? "portrait" : "landscape";
           const res = render();
@@ -242,6 +344,7 @@
         }
         const css = await embeddedFontCss();
         const full = render({ fontCss: css });
+        full.svg = full.svg.replace(/ data-e="[^"]*"/g, ""); // the click targets are for the page only
         if (act === "svg") download(base + ".svg", full.svg, "image/svg+xml");
         else if (act === "html") download(base + ".html", Poster.htmlDocument(full, css), "text/html");
         else {
@@ -278,7 +381,7 @@
     let made = 0;
     for (const cfg of posters) {
       try {
-        addCard(cfg, Poster.render(cfg, { logo, fit: fitOpt(), plainTransfers: plainOpt(), validFromOnly: validOpt(), stretchLines: stretchOpt(), bw: bwOpt(), noSource: noSourceOpt(), noIds: noIdsOpt(), bandRoutes: bandOpt() }));
+        addCard(cfg, Poster.render(cfg, { logo, fit: fitOpt(), plainTransfers: plainOpt(), validFromOnly: validOpt(), stretchLines: stretchOpt(), bw: bwOpt(), noSource: noSourceOpt(), noIds: noIdsOpt(), bandRoutes: bandOpt(), editable: true }));
         made++;
       } catch (err) {
         showErr(`${cfg.routes.map((r) => r.label).join(" + ")}: ${err.message || err}`);
@@ -299,7 +402,7 @@
     if (!noIdsEl.checked) p.set("noids", "0");
     if (!bandEl.checked) p.set("bandroutes", "0");
     if (bwEl.checked) p.set("bw", "1");
-    if (noSourceEl.checked) p.set("nosource", "1");
+    if (!noSourceEl.checked) p.set("nosource", "0");
     history.replaceState(null, "", "?" + p.toString());
   }
   goEl.addEventListener("click", generate);
@@ -319,7 +422,7 @@
     if (params.get("noids") === "0") noIdsEl.checked = false;
     if (params.get("bandroutes") === "0") bandEl.checked = false;
     if (params.get("bw") === "1") bwEl.checked = true;
-    if (params.get("nosource") === "1") noSourceEl.checked = true;
+    if (params.get("nosource") === "0") noSourceEl.checked = false;
     showPicked(stop);
     const route = params.get("route");
     if (route) {

@@ -340,5 +340,17 @@ body.bkk-page .site-foot { width: min(34rem, calc(100% - 32px)); }
 .poster-bar .meta { margin-right: auto; font-size: 13px; color: #333; font-weight: 600; }
 .poster-bar button { background: #fff; color: #111; border: 1px solid #7a7a7a; padding: 7px 12px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .poster-bar button.primary { background: #111; color: #fff; border-color: #111; }
+.poster-bar button[aria-pressed="true"] { background: #ffd200; border-color: #111; }
+.edit-panel { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin-bottom: 10px; padding: 10px 12px; background: #fff8d6; border: 1px solid #c9a800; }
+.edit-panel[hidden] { display: none; }
+.edit-size { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+.edit-size input { width: 110px; }
+.edit-size output { min-width: 3.2em; font-weight: 400; }
+.edit-actions { display: flex; gap: 8px; margin-left: auto; }
+.edit-actions button { background: #fff; color: #111; border: 1px solid #7a7a7a; padding: 5px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+.edit-hint { flex-basis: 100%; margin: 0; font-size: 12.5px; line-height: 1.4; color: #333; }
+.poster-card.editing .poster-sheet [data-e] { cursor: pointer; user-select: none; }
+.poster-card.editing .poster-sheet text[data-e]:hover { fill: #d4001a; }
+.poster-card.editing .poster-sheet rect[data-e]:hover { stroke: #d4001a; stroke-width: 2; }
 .poster-sheet { background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.25); overflow: hidden; line-height: 0; }
 .poster-sheet svg.bkk { display: block; width: 100%; height: auto; }

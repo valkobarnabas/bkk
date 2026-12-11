@@ -186,7 +186,8 @@
     }
     rect(x, y, w, h, o = {}) {
       const r = o.r ? ` rx="${o.r}"` : "";
-      this.out.push(`<rect x="${n2(x)}" y="${this.Y(y + h)}" width="${n2(w)}" height="${n2(h)}"${r}${this.attrs(o)}/>`);
+      const e = o.e ? ` data-e="${esc(o.e)}"` : "";
+      this.out.push(`<rect x="${n2(x)}" y="${this.Y(y + h)}" width="${n2(w)}" height="${n2(h)}"${r}${this.attrs(o)}${e}/>`);
     }
     circle(cx, cy, r, o = {}) {
       this.out.push(`<circle cx="${n2(cx)}" cy="${this.Y(cy)}" r="${n2(r)}"${this.attrs(o)}/>`);
@@ -209,8 +210,9 @@
       if (str === "" || str == null) return;
       const anchor = o.anchor ? ` text-anchor="${o.anchor}"` : "";
       const sp = o.spacing ? ` letter-spacing="${o.spacing}"` : "";
+      const e = o.e ? ` data-e="${esc(o.e)}"` : "";
       this.out.push(
-        `<text class="${FONT_CLASS[font]}" x="${n2(x)}" y="${this.Y(y)}" font-size="${size}" fill="${fill}"${anchor}${sp}>${esc(str)}</text>`
+        `<text class="${FONT_CLASS[font]}" x="${n2(x)}" y="${this.Y(y)}" font-size="${size}" fill="${fill}"${anchor}${sp}${e}>${esc(str)}</text>`
       );
     }
     raw(s) {
@@ -371,9 +373,17 @@
   // ------------------------------------------------------------ item measuring
   let NAME_FS = 10;
   let NAME_PITCH = 11.5;
+  // Edit mode: the user's own size factors (1 = as designed), set by render() from opts.edits.sizes
+  const USER = { names: 1, minutes: 1, times: 1, title: 1 };
+  function setUserSizes(sz) {
+    for (const k of Object.keys(USER)) {
+      const v = sz && Number(sz[k]);
+      USER[k] = v > 0.3 && v < 3 ? v : 1;
+    }
+  }
   let NAME_K = 1; // stop names grow by this factor on a stretched poster, see plan()
   function setNameScale(k) {
-    NAME_K = Math.round((k || 1) * 1000) / 1000;
+    NAME_K = Math.round((k || 1) * USER.names * 1000) / 1000;
     NAME_FS = 10 * NAME_K;
     NAME_PITCH = 11.5 * NAME_K;
     XFER_PITCH = 12.5 * NAME_K;
@@ -608,14 +618,14 @@
     const pitch = nl >= 3 ? 11.6 : nl === 2 ? 15.5 : 0;
 
     // main title
-    let titleFs = nl === 0 ? 29 : nl === 1 ? 29 : nl === 2 ? 26 : 20;
-    const minFs = nl === 0 ? 20 : 17;
+    let titleFs = (nl === 0 ? 29 : nl === 1 ? 29 : nl === 2 ? 26 : 20) * USER.title; // edit mode may resize it; it still shrinks to fit
+    const minFs = Math.min(nl === 0 ? 20 : 17, titleFs);
     let tl = [hl.main];
     while (sw(hl.main, "F-Bold", titleFs) > hl.maxW && titleFs > minFs) titleFs -= 0.5;
     if (sw(hl.main, "F-Bold", titleFs) > hl.maxW) {
       if (nl === 0) {
         // two-line title
-        let f = 24;
+        let f = 24 * USER.title;
         tl = wrapText(hl.main, "F-Bold", f, hl.maxW);
         while (tl.length > 2 && f > 14) {
           f -= 0.5;
@@ -691,7 +701,7 @@
   let TCOL_PITCH = RW + 16;
 
   function legendHeight(cfg) {
-    return (cfg.plainTransfers ? 76 : 98) + 17 * (cfg.markers ? cfg.markers.length : 0);
+    return (cfg.plainTransfers ? 76 : 98) + 17 * (cfg.markers ? cfg.markers.length : 0) + (cfg.uwKey ? uwPitch(cfg) : 0);
   }
 
   function noteLinesFor(dest) {
@@ -786,7 +796,7 @@
         const fsz = f2 / 2;
         const gap = fsz >= 16 ? 6 : fsz >= 13 ? 4 : 3;
         const bw = (RW - (cols - 1) * gap) / cols;
-        const labelW = sw("12:39", "F-Bold", fsz);
+        const labelW = sw(cfg.uwKey ? "(12:39)" : "12:39", "F-Bold", fsz);
         if (labelW + 9 > bw) continue;
         const bh = Math.round(fsz * 2);
         const columns = flowTables(cfg, tcols, cols, bh, gap, avail, legH);
@@ -812,7 +822,7 @@
     // ("12:39", bold for PM) with a little air to either side, and a box height of 1.8x the type size.
     for (let f2 = 40; f2 / 2 > fs; f2--) {
       const f = f2 / 2;
-      if (sw("12:39", "F-Bold", f) + 6.5 <= bw && f * 1.8 <= bh) {
+      if (sw(cfg.uwKey ? "(12:39)" : "12:39", "F-Bold", f) + 6.5 <= bw && f * 1.8 <= bh) {
         fs = f;
         break;
       }
@@ -1048,7 +1058,35 @@
     return String(a).localeCompare(String(b), "en");
   }
 
+  /**
+   * Edit mode (opts.edits, opts.editable): a copy of the poster with the user's own changes applied.
+   *   edits.uw    { "dest|block|time": 1 }   trips that run only while UW is in session, drawn as (5:14)
+   * Every time gets a key (t[5]) so the page can tell which one was clicked.
+   */
+  function withEdits(cfg, opts) {
+    const ed = opts.edits || {};
+    const uw = ed.uw || {};
+    let marked = false;
+    const dests = cfg.dests.map((dest, j) => ({
+      ...dest,
+      blocks: dest.blocks.map((b, bi) => ({
+        ...b,
+        times: b.times.map((t, k) => {
+          const key = `${j}|${bi}|${k}`;
+          const on = uw[key] ? 1 : 0;
+          if (on) marked = true;
+          const t2 = t.slice(0, 4);
+          t2[4] = on;
+          t2[5] = key;
+          return t2;
+        }),
+      })),
+    }));
+    return { ...cfg, edited: true, dests, uwKey: marked };
+  }
+
   function withOptions(cfg, opts) {
+    if ((opts.edits || opts.editable) && !cfg.edited) cfg = withEdits(cfg, opts);
     if (opts.bw && !cfg.bw) cfg = withBw(cfg);
     if (opts.noIds && !cfg.noIds) cfg = withNoIds(cfg);
     if (opts.noSource && !cfg.noSource) cfg = { ...cfg, noSource: true };
@@ -1106,6 +1144,10 @@
     return { colW: Math.min(colW, lim.colMax), rw: Math.min(rw, lim.rwMax) };
   }
 
+  // key entry for times the user marked in edit mode
+  const UW_KEY_TEXT = "Trip runs only when UW-Madison is in session";
+  const uwPitch = (cfg) => (cfg.markers && cfg.markers.length ? 17 : 22);
+
   /** Narrowest table column that still holds the key without overflowing. */
   function legendMinWidth(cfg) {
     const R = 8.4;
@@ -1117,6 +1159,7 @@
       rows.push(10 + 52 + sw("Transfer to other routes at the listed stop", "F-Reg", R) + 10);
       rows.push(10 + 52 + sw("Walk to nearby transfer opportunity", "F-Reg", R) + 10);
     }
+    if (cfg.uwKey) rows.push(10 + 52 + sw(UW_KEY_TEXT, "F-Reg", R) + 10);
     return Math.ceil(Math.max(w, ...rows));
   }
 
@@ -1156,6 +1199,7 @@
 
   function plan(cfg, opts) {
     opts = opts || {};
+    setUserSizes(opts.edits && opts.edits.sizes);
     cfg = withOptions(cfg, opts);
     const items = cfg.items;
     const legH = legendHeight(cfg);
@@ -1472,7 +1516,7 @@
         }
         // on a stretched poster whose names grew, the minutes grow with them: half a point
         // smaller than the names (never below their normal size)
-        const minFs = Math.max(10.5, NAME_FS - 0.5);
+        const minFs = Math.max(10.5, NAME_FS - 0.5) * USER.minutes;
         if (it.lane) {
           const f = minFs - 1.5;
           d.text(SX - 9, y - 3.2 * (f / 9), `${it.min}\u2019`, "F-Semi", f, INK, { anchor: "end" });
@@ -1600,20 +1644,24 @@
           const yBot = y - (row + 1) * BH - row * GAP;
           const f = fmtTime(t[0], t[1]);
           const font = f.pm ? "F-Bold" : "F-Med";
-          d.rect(x, yBot, BW, BH, { fill: f.pm ? PM_FILL : WHITE, stroke: INK, sw: 1 });
+          const ek = t[5] ? { e: `uw:${t[5]}` } : {};
+          d.rect(x, yBot, BW, BH, { fill: f.pm ? PM_FILL : WHITE, stroke: INK, sw: 1, ...ek });
           // A marked trip (runs only on some days of the block) carries its symbol after the
           // time; the pair is centered and the time shrinks if the two would not fit the box.
           const mark = t[3] ? ASTERISKS[t[3] - 1] || "*" : "";
-          let tfs = BFS;
+          // a trip marked as running only while UW is in session has its time in parentheses
+          const label = t[4] ? `(${f.label})` : f.label;
+          // edit mode can resize the times: up to what the box holds, down to anything
+          let tfs = USER.times === 1 ? BFS : Math.min(BFS * USER.times, BH / 1.5);
           const markW = (s) => (mark ? sw(mark, "F-Bold", s * 0.8) + 1.2 : 0);
-          while (mark && tfs > 7 && sw(f.label, font, tfs) + markW(tfs) > BW - 6.5) tfs -= 0.5;
-          const lw = sw(f.label, font, tfs);
+          while ((mark || t[4] || USER.times > 1) && tfs > 7 && sw(label, font, tfs) + markW(tfs) > BW - 6.5) tfs -= 0.5;
+          const lw = sw(label, font, tfs);
           const mw = markW(tfs);
           const tx = x + BW / 2 - mw / 2;
           const base = yBot + BH / 2 - tfs * 0.34;
-          d.text(tx, base, f.label, font, tfs, INK, { anchor: "middle" });
+          d.text(tx, base, label, font, tfs, INK, { anchor: "middle", ...ek });
           if (t[2]) d.line(tx - lw / 2, base - 2.4, tx + lw / 2, base - 2.4, { stroke: INK, sw: 1.1 });
-          if (mark) d.text(tx + lw / 2 + 1.2, base + tfs * 0.3, mark, "F-Bold", tfs * 0.8, INK);
+          if (mark) d.text(tx + lw / 2 + 1.2, base + tfs * 0.3, mark, "F-Bold", tfs * 0.8, INK, ek);
         });
         const rws = Math.ceil(b.times.length / COLS) || 1;
         y -= rws * BH + (rws - 1) * GAP;
@@ -1680,6 +1728,13 @@
       const sx = tx0 + sw("Only trips towards", "F-Reg", 8.4) + 5;
       const fl = fitLed(m.signs.join(" / "), RX0 + RWd - 8 - sx, 6.2, 0.55, 4.6);
       ledChip(d, sx, my + 2.4, fl.text, 11, fl.fs, 0.55);
+    }
+    if (cfg.uwKey) {
+      // same row pitch as the rows above it (22 pt, or 17 pt after the "only trips towards" rows)
+      const hasM = (cfg.markers || []).length > 0;
+      const c = (hasM ? my + 2.6 : my) - uwPitch(cfg);
+      d.text(lx + 1, c - 3.3, "(5:14)", "F-Semi", 9.5, INK);
+      d.text(tx0, c - 3.0, UW_KEY_TEXT, "F-Reg", 8.4, INK);
     }
   }
 

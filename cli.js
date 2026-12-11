@@ -27,7 +27,8 @@
  *   --band-routes      (default; --no-band-routes turns it off) route squares left of "Eastbound towards" in every band, even for a one-route poster
  *   --no-stop-numbers  (default) leave the stop numbers off the diagram (the current stop keeps its own);
  *                      --stop-numbers puts them back
- *   --no-source        leave off the small vertical "Source: Metro Transit GTFS ..." line in the right margin
+ *   --no-source        (default) leave off the small vertical "Source: Metro Transit GTFS ..." line in the right margin;
+ *                      --source puts it back
  *   --bw               black-and-white design for B/W printing: solid black routes, near transfers
  *                      as white dashed boxes, white-on-black signs, darker greys, no colour at all
  *   --format LIST      svg (default), html, pdf  (pdf needs Edge or Chrome)
@@ -49,7 +50,7 @@ const Poster = require("./js/poster-core.js");
 const Search = require("./js/search.js");
 
 function parseArgs(argv) {
-  const a = { format: "svg", out: "out", merge: true, school: false, fit: "letter", plainTransfers: true, validFromOnly: true, stretchLines: true, noIds: true, bandRoutes: true };
+  const a = { format: "svg", out: "out", merge: true, school: false, fit: "letter", plainTransfers: true, validFromOnly: true, stretchLines: true, noIds: true, noSource: true, bandRoutes: true };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     const next = () => argv[++i];
@@ -70,6 +71,7 @@ function parseArgs(argv) {
     else if (k === "--no-stop-numbers") a.noIds = true;
     else if (k === "--stop-numbers") a.noIds = false;
     else if (k === "--no-source") a.noSource = true;
+    else if (k === "--source") a.noSource = false;
     else if (k === "--band-routes") a.bandRoutes = true;
     else if (k === "--no-band-routes") a.bandRoutes = false;
     else if (k === "--bw") a.bw = true;
