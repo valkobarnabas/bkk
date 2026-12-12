@@ -522,7 +522,7 @@
         return `${note.lead || ""}${note.stopName || ""} (Stop #${code}).`.trim();
       }
       if (note.type === "headsign" && note.headsign) {
-        return `Underlined trips follow the same route but operate under the headsign ${S.prettyDest ? S.prettyDest(note.headsign) : note.headsign}.`;
+        return `Underlined trips follow the same route but operate under the headsign **${S.prettyDest ? S.prettyDest(note.headsign) : note.headsign}**.`; // **bold**
       }
       return "";
     }

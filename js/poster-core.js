@@ -118,6 +118,56 @@
     return lines;
   }
 
+  /**
+   * Notes under the time tables (italic, 7.2 pt). A **bold** span in the text (a headsign) is set in bold.
+   * Plain notes come back as strings; notes with bold come back as lines of words {t, b, glue}
+   * (glue: no space before the word, e.g. the full stop after a bold headsign).
+   */
+  const NOTE_FS = 7.2;
+  function wrapNote(text, maxW, maxLines) {
+    if (!/\*\*/.test(text)) return wrapText(text, "F-Ital", NOTE_FS, maxW, maxLines);
+    const words = [];
+    let spaceBefore = true; // the text so far ended in a space (or has not started)
+    String(text)
+      .split("**")
+      .forEach((part, i) => {
+        const toks = part.split(/\s+/).filter(Boolean);
+        toks.forEach((t, k) => words.push({ t, b: i % 2 === 1, glue: k === 0 && !spaceBefore && !/^\s/.test(part) }));
+        if (part) spaceBefore = /\s$/.test(part);
+      });
+    const space = sw(" ", "F-Ital", NOTE_FS);
+    const widthOf = (ws) => ws.reduce((s, w, k) => s + sw(w.t, w.b ? "F-Bold" : "F-Ital", NOTE_FS) + (k && !w.glue ? space : 0), 0);
+    const lines = [];
+    let cur = [];
+    for (const w of words) {
+      if (!cur.length || widthOf(cur.concat(w)) <= maxW) cur.push(w);
+      else {
+        // a glued word (the full stop) never starts a line: it takes the word before it along
+        const carry = w.glue && cur.length > 1 ? [cur.pop()] : [];
+        lines.push(cur);
+        cur = carry.concat(w);
+      }
+    }
+    if (cur.length) lines.push(cur);
+    const flat = (ws) => ws.reduce((s, w, k) => s + (k && !w.glue ? " " : "") + w.t, "");
+    if (maxLines && lines.length > maxLines) {
+      const keep = lines.slice(0, maxLines);
+      keep[maxLines - 1] = ellipsize(lines.slice(maxLines - 1).map(flat).join(" "), "F-Ital", NOTE_FS, maxW);
+      return keep;
+    }
+    return lines;
+  }
+
+  function drawNoteWords(d, x, y, words) {
+    const space = sw(" ", "F-Ital", NOTE_FS);
+    words.forEach((w, k) => {
+      const font = w.b ? "F-Bold" : "F-Ital";
+      if (k && !w.glue) x += space;
+      d.text(x, y, w.t, font, NOTE_FS, DGREY);
+      x += sw(w.t, font, NOTE_FS);
+    });
+  }
+
   /** Stop names: when a name must wrap, break right after "at" ("Junction at / Park And Ride")
    *  instead of mid-way through the cross street, as long as that costs no extra lines. */
   function wrapName(text, font, size, maxW, maxLines) {
@@ -266,12 +316,22 @@
     d.path([["M", x, y - h / 2], ["L", x, y + h / 2], ["L", x + h * 0.9, y], ["Z"]], { fill: col });
   }
 
+  // Walking distances read "200 ft" unless a poster sets cfg.walkUnit (for example "m").
+  let WALK_UNIT = "ft";
+  function setWalkUnit(unit) {
+    const s = unit == null ? "" : String(unit).trim();
+    WALK_UNIT = s || "ft";
+  }
+  function walkText(n) {
+    return `${n} ${WALK_UNIT}`;
+  }
+
   // Transfer row layout: groups of route badges, "+" between groups, and a
   // walking distance after groups that are not at this stop. Wraps lines.
   function groupWidth(g) {
     let w = 0;
     for (const r of g.routes) w += xbW(r.n) + 1.8;
-    if (g.walk) w += 11.2 + sw(`${g.walk} ft`, "F-Reg", 6.6) + 3;
+    if (g.walk) w += 11.2 + sw(walkText(g.walk), "F-Reg", 6.6) + 3;
     return w;
   }
 
@@ -331,7 +391,7 @@
         const bw = xbW(r.n) + (tight ? 1.2 : 1.8) + (r.near ? (tight ? 0.8 : 1.2) : 0);
         const last = ri === g.routes.length - 1;
         // what has to fit is the badge itself (the little space after it is not needed at the line's end)
-        const need = xbW(r.n) + (last && g.walk ? 1.8 + 11.2 + sw(`${g.walk} ft`, "F-Reg", 6.6) + 3 : 0);
+        const need = xbW(r.n) + (last && g.walk ? 1.8 + 11.2 + sw(walkText(g.walk), "F-Reg", 6.6) + 3 : 0);
         const gap = r.gap && x > x0 ? (tight ? 3.5 : 5) : 0; // plain mode: space between at-stop and nearby routes
         if (x > x0 && x + gap + need > xmax) {
           wrap();
@@ -344,7 +404,7 @@
       });
       if (g.walk) {
         cur().push({ t: "walk", x, ft: g.walk });
-        x += 11.2 + sw(`${g.walk} ft`, "F-Reg", 6.6) + 3;
+        x += 11.2 + sw(walkText(g.walk), "F-Reg", 6.6) + 3;
       }
     });
     return { lines, endX: x, tight: !!tight };
@@ -358,7 +418,7 @@
         badge(d, it.x, y, it.r, xbH(), xbFs(), xbMin());
       } else {
         walker(d, it.x + 0.6, y - 4.9, 9.8, DGREY);
-        d.text(it.x + 11.2, y - 2.3, `${it.ft} ft`, "F-Reg", 6.6, DGREY);
+        d.text(it.x + 11.2, y - 2.3, walkText(it.ft), "F-Reg", 6.6, DGREY);
       }
     }
   }
@@ -516,7 +576,8 @@
   // ------------------------------------------------------------ header
   function headerLayout(cfg, W) {
     const n = cfg.routes.length;
-    const qx = W - M - 62;
+    const hasQr = !!(cfg.qr && cfg.qr.bits);
+    const qx = W - M - (hasQr ? 62 : 0);
     const tiles = [];
     let right;
     const tileFs = (label, w, h, max) => {
@@ -543,7 +604,8 @@
     }
     const dx = right + 12;
     const textX = dx + 24;
-    const maxW = qx - 14 - textX;
+    // With a QR code, stop 14 pt short of it. Without one, the title may run to the right margin.
+    const maxW = (hasQr ? qx - 14 : W - M) - textX;
     // Header carets run from the destination that goes farthest to the nearest
     // (ties keep the busiest first).
     const sorted = cfg.dests
@@ -685,7 +747,8 @@
     }
     g += "</g>";
     d.raw(g);
-    const cap = "VIEW LIVE DEPARTURES";
+    const cap = cfg.qr && cfg.qr.caption != null ? String(cfg.qr.caption) : "VIEW LIVE DEPARTURES";
+    if (!cap.trim()) return;
     let cfs = 4.8;
     while (sw(cap, "F-Bold", cfs) > qs + 4 && cfs > 3.6) cfs -= 0.1; // stays within the code's width
     d.text(x + qs / 2, HB - 10, cap, "F-Bold", cfs, INK, { anchor: "middle" });
@@ -701,12 +764,17 @@
   let TCOL_PITCH = RW + 16;
 
   function legendHeight(cfg) {
-    return (cfg.plainTransfers ? 76 : 98) + 17 * (cfg.markers ? cfg.markers.length : 0) + (cfg.uwKey ? uwPitch(cfg) : 0);
+    return (
+      (cfg.plainTransfers ? 76 : 98) +
+      17 * (cfg.markers ? cfg.markers.length : 0) +
+      (cfg.uwKey ? uwPitch(cfg) : 0) +
+      17 * extraLegendLines(cfg).length
+    );
   }
 
   function noteLinesFor(dest) {
     const out = [];
-    for (const n of dest.notes || []) for (const l of wrapText(n, "F-Ital", 7.2, RW - 2, 3)) out.push(l);
+    for (const n of dest.notes || []) for (const l of wrapNote(n, RW - 2, 3)) out.push(l);
     return out;
   }
 
@@ -728,7 +796,7 @@
         const last = bi === dest.blocks.length - 1;
         // notes under a block: its own (asterisk) notes, then the destination's after the last one
         const own = [];
-        for (const n of b.notes || []) for (const l of wrapText(n, "F-Ital", 7.2, RW - 2, 2)) own.push(l);
+        for (const n of b.notes || []) for (const l of wrapNote(n, RW - 2, 2)) own.push(l);
         const lines = own.concat(last ? noteLinesFor(dest) : []);
         const nl = lines.length;
         units.push({
@@ -1146,20 +1214,82 @@
 
   // key entry for times the user marked in edit mode
   const UW_KEY_TEXT = "Trip runs only when UW-Madison is in session";
+  const MINUTES_KEY = "Minutes of ride time from this stop";
+  const TRANSFER_KEY = "Transfer to other routes at the listed stop";
+  const TRANSFER_AT = "Transfer to routes at or";
+  const NEAR_WORD = "near";
+  const TRANSFER_TAIL = "the listed stop";
+  const WALK_KEY = "Walk to nearby transfer opportunity";
+  const ONLY_TRIPS = "Only trips towards";
   const uwPitch = (cfg) => (cfg.markers && cfg.markers.length ? 17 : 22);
+
+  /** Optional cfg.legend overrides the key wording. Missing fields keep the Madison text. */
+  function leg(cfg, key, fallback) {
+    const v = cfg.legend && cfg.legend[key];
+    return v != null && v !== "" ? String(v) : fallback;
+  }
+  function extraLegendLines(cfg) {
+    const raw = cfg.legend && cfg.legend.extra;
+    if (!raw) return [];
+    return String(raw)
+      .split(/\n/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  function legendSamples(cfg) {
+    const custom = cfg.legend && cfg.legend.samples;
+    if (custom && custom.length) {
+      return custom.map((r) => ({
+        n: String(r.n),
+        c: BWM ? (r.near ? BLACK : BW_XFER) : r.c,
+        near: !!r.near,
+        gap: !!r.gap,
+      }));
+    }
+    return [
+      { n: "A", c: BWM ? BW_XFER : "#EE3325" },
+      { n: "B", c: BWM ? BW_XFER : "#80BC00" },
+      ...(cfg.plainTransfers
+        ? [{ n: "F", c: BWM ? BLACK : NAVY, near: true, gap: true }]
+        : [{ n: "F", c: BWM ? BLACK : NAVY }]),
+    ];
+  }
+  function walkSample(cfg) {
+    const w = cfg.legend && cfg.legend.walkSample;
+    if (!w) return { n: "R", c: BWM ? BLACK : NAVY, ft: 200 };
+    return { n: w.n || "R", c: BWM ? BLACK : w.c || NAVY, ft: w.ft == null ? 200 : w.ft };
+  }
+  function sampleRunWidth(samples) {
+    let w = 0;
+    for (const r of samples) {
+      if (r.gap) w += 4;
+      w += badgeW(r.n, 7.8) + 1.8 + (r.near ? 1.2 : 0);
+    }
+    return w;
+  }
+  /** Text in the key starts 52 pt in, unless the sample badges need more room. */
+  function legendTextIndent(cfg) {
+    if (!(cfg.legend && cfg.legend.samples && cfg.legend.samples.length)) return 52;
+    return Math.max(52, Math.ceil(sampleRunWidth(legendSamples(cfg)) + 8));
+  }
 
   /** Narrowest table column that still holds the key without overflowing. */
   function legendMinWidth(cfg) {
     const R = 8.4;
-    let w = 10 + 52 + 36 + 8 + 36 + 10;
-    const rows = [10 + 52 + sw("Minutes of ride time from this stop", "F-Reg", R) + 10];
+    const indent = legendTextIndent(cfg);
+    let w = 10 + indent + 36 + 8 + 36 + 10;
+    const rows = [10 + indent + sw(leg(cfg, "minutes", MINUTES_KEY), "F-Reg", R) + 10];
     if (cfg.plainTransfers) {
-      rows.push(10 + 52 + sw("Transfer to routes at or", "F-Reg", R) + 4 + sw("near", "F-Reg", R) + 6 + 4 + sw("the listed stop", "F-Reg", R) + 10);
+      const a = leg(cfg, "transferAt", TRANSFER_AT);
+      const near = leg(cfg, "nearWord", NEAR_WORD);
+      const tail = leg(cfg, "transferTail", TRANSFER_TAIL);
+      rows.push(10 + indent + sw(a, "F-Reg", R) + 4 + sw(near, "F-Reg", R) + 6 + 4 + sw(tail, "F-Reg", R) + 10);
     } else {
-      rows.push(10 + 52 + sw("Transfer to other routes at the listed stop", "F-Reg", R) + 10);
-      rows.push(10 + 52 + sw("Walk to nearby transfer opportunity", "F-Reg", R) + 10);
+      rows.push(10 + indent + sw(leg(cfg, "transfer", TRANSFER_KEY), "F-Reg", R) + 10);
+      rows.push(10 + indent + sw(leg(cfg, "walk", WALK_KEY), "F-Reg", R) + 10);
     }
-    if (cfg.uwKey) rows.push(10 + 52 + sw(UW_KEY_TEXT, "F-Reg", R) + 10);
+    if (cfg.uwKey) rows.push(10 + indent + sw(leg(cfg, "paren", UW_KEY_TEXT), "F-Reg", R) + 10);
+    for (const line of extraLegendLines(cfg)) rows.push(10 + indent + sw(line, "F-Reg", R) + 10);
     return Math.ceil(Math.max(w, ...rows));
   }
 
@@ -1179,7 +1309,7 @@
     let rw = 0;
     for (const dest of cfg.dests) {
       if (!dest.blocks.length) continue;
-      const lab = dest.direction ? `${dest.direction} towards` : "Towards";
+      const lab = bandLabel(dest);
       let tiles = 0;
       if (cfg.routes.length > 1 || cfg.bandRoutes) {
         for (const rn of dest.tiles && dest.tiles.length ? dest.tiles : dest.routes) {
@@ -1201,6 +1331,7 @@
     opts = opts || {};
     setUserSizes(opts.edits && opts.edits.sizes);
     cfg = withOptions(cfg, opts);
+    setWalkUnit(cfg.walkUnit);
     const items = cfg.items;
     const legH = legendHeight(cfg);
     setNameScale(1);
@@ -1594,6 +1725,10 @@
     });
   }
 
+  function bandLabel(dest) {
+    return dest.heading || (dest.direction ? `${dest.direction} towards` : "Towards");
+  }
+
   function drawBand(d, cfg, dest, x, y, w, RX1) {
     // light tint of the route color, "towards" label, amber destination sign
     d.rect(x, y - BAND_H, w, BAND_H, BWM ? { fill: "#ececec", stroke: BLACK, sw: 0.9, r: 3 } : { fill: tint(dest.color, 0.16), r: 3 });
@@ -1602,11 +1737,18 @@
       for (const rn of dest.tiles && dest.tiles.length ? dest.tiles : dest.routes) {
         // the square carries the trips' own code (R1, R, D2), not just the route letter
         const tile = cfg.routes.find((t) => t.label === rn) || cfg.routes.find((t) => t.route === rn);
-        bx = badge(d, bx, y - BAND_H / 2, { n: tile ? tile.label : rn, c: BWM ? BW_TILE : tile ? tile.color : dest.color }, 11, 7.8);
+        bx = badge(
+          d,
+          bx,
+          y - BAND_H / 2,
+          { n: tile ? tile.label : rn, c: BWM ? BW_TILE : tile ? tile.color : dest.color, t: tile && tile.textColor },
+          11,
+          7.8
+        );
       }
       bx += 3;
     }
-    const lab = dest.direction ? `${dest.direction} towards` : "Towards";
+    const lab = bandLabel(dest);
     d.text(bx, y - BAND_H / 2 - 4.1, lab, "F-Bold", 12, INK);
     const cx0 = bx + sw(lab, "F-Bold", 12) + 8;
     const fl = fitLed(dest.sign, x + w - 8 - cx0, 10.4, 0.5, 6.4);
@@ -1667,7 +1809,9 @@
         y -= rws * BH + (rws - 1) * GAP;
         if (u.notes && u.notes.length) {
           y -= 4;
-          u.notes.forEach((ln, i) => d.text(x0, y - 6.4 - i * 8.8, ln, "F-Ital", 7.2, DGREY));
+          u.notes.forEach((ln, i) =>
+            typeof ln === "string" ? d.text(x0, y - 6.4 - i * 8.8, ln, "F-Ital", NOTE_FS, DGREY) : drawNoteWords(d, x0, y - 6.4 - i * 8.8, ln)
+          );
           y -= u.notes.length * 8.8;
         }
       }
@@ -1683,59 +1827,66 @@
     const kh = 18;
     d.text(lx, ly - 3.4, "Key:", "F-Bold", 9.5, INK);
     d.line(lx, ly - 6.2, lx + sw("Key:", "F-Bold", 9.5), ly - 6.2, { stroke: INK, sw: 0.9 });
-    let kx = lx + 52; // the AM box lines up with the text of the rows below
+    const tx0 = lx + legendTextIndent(cfg);
+    const keyRoom = Math.max(40, RWd - (tx0 - RX0) - 8);
+    const keyLine = (txt) => ellipsize(txt, "F-Reg", 8.4, keyRoom);
+    let kx = tx0; // the AM box lines up with the text of the rows below
     d.rect(kx, ly - kh / 2, kw, kh, { fill: WHITE, stroke: INK, sw: 1 });
     d.text(kx + kw / 2, ly - 3.6, "AM", "F-Med", 10.5, INK, { anchor: "middle" });
     let px = kx + kw + 8;
     d.rect(px, ly - kh / 2, kw, kh, { fill: PM_FILL, stroke: INK, sw: 1 });
     d.text(px + kw / 2, ly - 3.6, "PM", "F-Bold", 10.5, INK, { anchor: "middle" });
     const ly3 = ly - 22;
-    d.text(lx + 1, ly3 - 3.8, "15\u2019", "F-Semi", 11, INK);
-    d.text(lx + 52, ly3 - 3.0, "Minutes of ride time from this stop", "F-Reg", 8.4, INK);
+    d.text(lx + 1, ly3 - 3.8, leg(cfg, "minuteSample", "15\u2019"), "F-Semi", 11, INK);
+    d.text(tx0, ly3 - 3.0, keyLine(leg(cfg, "minutes", MINUTES_KEY)), "F-Reg", 8.4, INK);
     const ly4 = ly3 - 22;
     let bx = lx;
-    for (const r of [
-      { n: "A", c: BWM ? BW_XFER : "#EE3325" },
-      { n: "B", c: BWM ? BW_XFER : "#80BC00" },
-      // plain mode: F stands for a near transfer (dashed outline), set apart from A and B
-      ...(cfg.plainTransfers ? [{ n: "F", c: BWM ? BLACK : NAVY, near: true, gap: true }] : [{ n: "F", c: BWM ? BLACK : NAVY }]),
-    ]) {
+    for (const r of legendSamples(cfg)) {
       if (r.gap) bx += 4;
       bx = badge(d, bx, ly4, r, 11, 7.8) + (r.near ? 1.2 : 0);
     }
-    const tx0 = lx + 52;
     if (cfg.plainTransfers) {
       // "near" sits in a black box, like the outlined badges on the stops
-      const a = "Transfer to routes at or";
+      const a = leg(cfg, "transferAt", TRANSFER_AT);
+      const near = leg(cfg, "nearWord", NEAR_WORD);
+      const tail = leg(cfg, "transferTail", TRANSFER_TAIL);
       const nx0 = tx0 + sw(a, "F-Reg", 8.4) + 4;
-      const nw = sw("near", "F-Reg", 8.4) + 6;
+      const nw = sw(near, "F-Reg", 8.4) + 6;
       d.text(tx0, ly4 - 3.0, a, "F-Reg", 8.4, INK);
       d.rect(nx0, ly4 - 6.6, nw, 11.4, { stroke: BLACK, sw: BWM ? 1 : 0.95, dash: NEAR_DASH });
-      d.text(nx0 + 3, ly4 - 3.0, "near", "F-Reg", 8.4, INK);
-      d.text(nx0 + nw + 4, ly4 - 3.0, "the listed stop", "F-Reg", 8.4, INK);
-    } else d.text(tx0, ly4 - 3.0, "Transfer to other routes at the listed stop", "F-Reg", 8.4, INK);
+      d.text(nx0 + 3, ly4 - 3.0, near, "F-Reg", 8.4, INK);
+      d.text(nx0 + nw + 4, ly4 - 3.0, tail, "F-Reg", 8.4, INK);
+    } else d.text(tx0, ly4 - 3.0, keyLine(leg(cfg, "transfer", TRANSFER_KEY)), "F-Reg", 8.4, INK);
     const ly5 = ly4 - 22;
     if (!cfg.plainTransfers) {
-      drawTransferLine(d, layoutTransfers([{ routes: [{ n: "R", c: BWM ? BLACK : NAVY }], walk: 200 }], lx, 999).lines[0], ly5);
-      d.text(tx0, ly5 - 3.0, "Walk to nearby transfer opportunity", "F-Reg", 8.4, INK);
+      const ws = walkSample(cfg);
+      drawTransferLine(d, layoutTransfers([{ routes: [{ n: ws.n, c: ws.c }], walk: ws.ft }], lx, 999).lines[0], ly5);
+      d.text(tx0, ly5 - 3.0, keyLine(leg(cfg, "walk", WALK_KEY)), "F-Reg", 8.4, INK);
     }
     let my = cfg.plainTransfers ? ly4 : ly5;
+    const onlyTrips = leg(cfg, "onlyTrips", ONLY_TRIPS);
     for (const m of cfg.markers || []) {
       my -= 17;
       d.circle(lx + 7, my + 2.6, 4.6, { fill: DGREY });
       d.text(lx + 7, my + 0.1, m.letter, "F-Bold", 6.8, WHITE, { anchor: "middle" });
-      d.text(tx0, my - 0.4, "Only trips towards", "F-Reg", 8.4, INK);
-      const sx = tx0 + sw("Only trips towards", "F-Reg", 8.4) + 5;
+      d.text(tx0, my - 0.4, onlyTrips, "F-Reg", 8.4, INK);
+      const sx = tx0 + sw(onlyTrips, "F-Reg", 8.4) + 5;
       const fl = fitLed(m.signs.join(" / "), RX0 + RWd - 8 - sx, 6.2, 0.55, 4.6);
       ledChip(d, sx, my + 2.4, fl.text, 11, fl.fs, 0.55);
     }
+    let lastRow = my;
     if (cfg.uwKey) {
       // same row pitch as the rows above it (22 pt, or 17 pt after the "only trips towards" rows)
       const hasM = (cfg.markers || []).length > 0;
       const c = (hasM ? my + 2.6 : my) - uwPitch(cfg);
-      d.text(lx + 1, c - 3.3, "(5:14)", "F-Semi", 9.5, INK);
-      d.text(tx0, c - 3.0, UW_KEY_TEXT, "F-Reg", 8.4, INK);
+      d.text(lx + 1, c - 3.3, leg(cfg, "parenSample", "(5:14)"), "F-Semi", 9.5, INK);
+      d.text(tx0, c - 3.0, keyLine(leg(cfg, "paren", UW_KEY_TEXT)), "F-Reg", 8.4, INK);
+      lastRow = c;
     }
+    extraLegendLines(cfg).forEach((line, i) => {
+      const yy = lastRow - 17 * (i + 1);
+      d.text(tx0, yy - 0.4, keyLine(line), "F-Reg", 8.4, INK);
+    });
   }
 
   function drawFooter(d, cfg, RC, RX0, RWd0, W) {
@@ -1743,22 +1894,22 @@
     // The navy box is at least as wide as its text needs; when the diagram
     // columns are narrow it grows into the space under the next column, and
     // the right-hand block (yellow box, validity, disclaimer) starts after it.
-    const F1 = "City of Madison Metro Transit";
-    const F2 = "cityofmadison.com/metro";
-    const F3 = "(608) 266-4466    mymetrobus@cityofmadison.com";
-    const need = Math.max(sw(F1, "F-Bold", 9.5), sw(F2, "F-Bold", 15.5), sw(F3, "F-Reg", 8.4)) + 24;
+    const brand = footerBrand(cfg);
+    const F1 = brand.name;
+    const F2 = brand.url;
+    const F3 = [brand.phone, brand.email].filter(Boolean).join("    ");
+    const need = Math.max(sw(F1, "F-Bold", 9.5), sw(F2, "F-Bold", 15.5), F3 ? sw(F3, "F-Reg", 8.4) : 0) + 24;
     const room = Math.max(COL_W, RX0 - M - 16);
     const footW = Math.max(COL_W, Math.min(Math.ceil(need), room));
     const k = Math.min(1, (footW - 24) / (need - 24));
     // black and white: an outline like the yellow box, so it does not compete with the current stop
     d.rect(M, FB, footW, 64, BWM ? { fill: WHITE, stroke: BLACK, sw: 1.6, r: 3 } : { fill: RC, r: 3 });
     const FT = BWM ? BLACK : WHITE;
-    d.text(M + 12, FB + 48, F1, "F-Bold", 9.5 * k, FT);
-    d.text(M + 12, FB + 28, F2, "F-Bold", 15.5 * k, FT);
+    if (F1) d.text(M + 12, FB + 48, F1, "F-Bold", 9.5 * k, FT);
+    if (F2) d.text(M + 12, FB + 28, F2, "F-Bold", 15.5 * k, FT);
     // phone on the left, e-mail flush right
-    const [phone, mail] = F3.split(/\s{2,}/);
-    d.text(M + 12, FB + 11, phone, "F-Reg", 8.4 * k, FT);
-    d.text(M + footW - 12, FB + 11, mail, "F-Reg", 8.4 * k, FT, { anchor: "end" });
+    if (brand.phone) d.text(M + 12, FB + 11, brand.phone, "F-Reg", 8.4 * k, FT);
+    if (brand.email) d.text(M + footW - 12, FB + 11, brand.email, "F-Reg", 8.4 * k, FT, { anchor: "end" });
 
     const xr = Math.min(RX0, M + footW + 16);
     const RWd = RX0 + RWd0 - xr;
@@ -1770,15 +1921,18 @@
     d.rect(RX0, yby, RWd, ybh, BWM ? { fill: WHITE, stroke: BLACK, sw: 1.6, r: 3 } : { fill: YELLOW, r: 3 });
     d.circle(RX0 + 15, yby + ybh / 2, 8, { stroke: INK, sw: 1.8 });
     d.text(RX0 + 15, yby + ybh / 2 - 4.3, "!", "F-Bold", 12, INK, { anchor: "middle" });
-    const t1 = "Check for detours and holidays";
-    const t2 = "cityofmadison.com/metro";
-    if (31 + sw(t1, "F-Bold", 10.5) + 5 + sw(t2, "F-Ital", 8.5) + 8 <= RWd) {
+    const notice = footerNotice(cfg);
+    const t1 = notice.title;
+    const t2 = notice.url;
+    if (t1 && t2 && 31 + sw(t1, "F-Bold", 10.5) + 5 + sw(t2, "F-Ital", 8.5) + 8 <= RWd) {
       d.text(RX0 + 31, yby + 9.5, t1, "F-Bold", 10.5, INK);
       d.text(RX0 + 31 + sw(t1, "F-Bold", 10.5) + 5, yby + 9.6, t2, "F-Ital", 8.5, INK);
-    } else {
+    } else if (t1 && t2) {
       // narrow box: the address goes on a second line
       d.text(RX0 + 31, yby + 15.2, t1, "F-Bold", 10.5, INK);
       d.text(RX0 + 31, yby + 4.6, t2, "F-Ital", 8.5, INK);
+    } else if (t1 || t2) {
+      d.text(RX0 + 31, yby + 9.5, t1 || t2, t1 ? "F-Bold" : "F-Ital", t1 ? 10.5 : 8.5, INK);
     }
     void RX1;
 
@@ -1804,23 +1958,59 @@
       piece(`Valid ${cfg.valid}.`, "F-Bold");
     }
     // Disclaimer: two fixed lines at one shared size
-    const dLines = [
-      "This is a citizen-made poster intended to improve accessibility, not an official Metro Transit bulletin.",
-      "The departures shown are provided for information only. Please arrive at your stop 5 minutes ahead of schedule.",
-    ];
-    let dfs = 6.4;
-    while (Math.max(...dLines.map((l) => sw(l, "F-Reg", dfs))) > RWd && dfs > 4.8) dfs = Math.round((dfs - 0.1) * 10) / 10;
-    dLines.forEach((ln, k) => d.text(RX0, FB + 12 - k * (dfs + 2), ln, "F-Reg", dfs, "#333333"));
+    const dLines = footerDisclaimer(cfg);
+    if (dLines.length) {
+      let dfs = 6.4;
+      while (Math.max(...dLines.map((l) => sw(l, "F-Reg", dfs))) > RWd && dfs > 4.8) dfs = Math.round((dfs - 0.1) * 10) / 10;
+      dLines.forEach((ln, k) => d.text(RX0, FB + 12 - k * (dfs + 2), ln, "F-Reg", dfs, "#333333"));
+    }
 
     // the data source, small and vertical, flowing into the right margin (option "noSource" omits it)
     if (cfg.noSource) return;
+    const src = cfg.source != null ? String(cfg.source).trim() : `Source: Metro Transit GTFS ${cfg.gtfs}`;
+    if (!src) return;
     const x = W - 13;
     const y = d.Y(FB + 4);
     d.raw(
-      `<text class="fr" transform="translate(${x} ${y}) rotate(-90)" font-size="6" fill="${GREY}">${esc(
-        `Source: Metro Transit GTFS ${cfg.gtfs}`
-      )}</text>`
+      `<text class="fr" transform="translate(${x} ${y}) rotate(-90)" font-size="6" fill="${GREY}">${esc(src)}</text>`
     );
+  }
+
+  function footerBrand(cfg) {
+    if (!cfg.brand) {
+      return {
+        name: "City of Madison Metro Transit",
+        url: "cityofmadison.com/metro",
+        phone: "(608) 266-4466",
+        email: "mymetrobus@cityofmadison.com",
+      };
+    }
+    const b = cfg.brand;
+    return {
+      name: b.name == null ? "" : String(b.name),
+      url: b.url == null ? "" : String(b.url),
+      phone: b.phone == null ? "" : String(b.phone),
+      email: b.email == null ? "" : String(b.email),
+    };
+  }
+  function footerNotice(cfg) {
+    if (!cfg.notice) return { title: "Check for detours and holidays", url: "cityofmadison.com/metro" };
+    return {
+      title: cfg.notice.title == null ? "" : String(cfg.notice.title),
+      url: cfg.notice.url == null ? "" : String(cfg.notice.url),
+    };
+  }
+  function footerDisclaimer(cfg) {
+    if (!cfg.disclaimer) {
+      return [
+        "This is a citizen-made poster intended to improve accessibility, not an official Metro Transit bulletin.",
+        "The departures shown are provided for information only. Please arrive at your stop 5 minutes ahead of schedule.",
+      ];
+    }
+    return (Array.isArray(cfg.disclaimer) ? cfg.disclaimer : [cfg.disclaimer])
+      .map((s) => String(s == null ? "" : s))
+      .filter((s) => s.trim())
+      .slice(0, 2);
   }
 
   // ------------------------------------------------------------ fonts / document
